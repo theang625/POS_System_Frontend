@@ -138,3 +138,38 @@ export const productsApi = {
     });
   },
 };
+
+export const ordersApi = {
+  list(params = {}) {
+    const searchParams = new URLSearchParams();
+    if (params.from) searchParams.set('from', params.from);
+    if (params.to) searchParams.set('to', params.to);
+    if (params.status) searchParams.set('status', params.status);
+    if (params.paymentMethod) searchParams.set('payment_method', params.paymentMethod);
+    if (params.search) searchParams.set('search', params.search);
+    if (params.page) searchParams.set('page', String(params.page));
+    if (params.perPage) searchParams.set('per_page', String(params.perPage));
+
+    const qs = searchParams.toString();
+    return apiFetch(`/orders${qs ? `?${qs}` : ''}`);
+  },
+  show(id) {
+    return apiFetch(`/orders/${id}`);
+  },
+  voidOrder(id) {
+    return apiFetch(`/orders/${id}/void`, {
+      method: 'POST',
+    });
+  },
+};
+
+export const reportsApi = {
+  summary(date) {
+    const qs = date ? `?date=${encodeURIComponent(date)}` : '';
+    return apiFetch(`/reports/summary${qs}`);
+  },
+  topProducts(date) {
+    const qs = date ? `?date=${encodeURIComponent(date)}` : '';
+    return apiFetch(`/reports/top-products${qs}`);
+  },
+};
