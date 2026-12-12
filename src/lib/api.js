@@ -84,3 +84,57 @@ export const authApi = {
     return apiFetch('/auth/logout', { method: 'POST', token });
   },
 };
+
+export const categoriesApi = {
+  list({ withCounts = true } = {}) {
+    const query = withCounts ? '?with_counts=1' : '';
+    return apiFetch(`/categories${query}`);
+  },
+  create(payload) {
+    return apiFetch('/categories', {
+      method: 'POST',
+      body: payload,
+    });
+  },
+  update(id, payload) {
+    return apiFetch(`/categories/${id}`, {
+      method: 'PUT',
+      body: payload,
+    });
+  },
+  remove(id) {
+    return apiFetch(`/categories/${id}`, {
+      method: 'DELETE',
+    });
+  },
+};
+
+export const productsApi = {
+  list(params = {}) {
+    const searchParams = new URLSearchParams();
+    if (params.categoryId) searchParams.set('category_id', String(params.categoryId));
+    if (params.search) searchParams.set('search', params.search);
+    if (params.activeOnly) searchParams.set('active_only', '1');
+    if (params.lowStock) searchParams.set('low_stock', '1');
+
+    const qs = searchParams.toString();
+    return apiFetch(`/products${qs ? `?${qs}` : ''}`);
+  },
+  create(payload) {
+    return apiFetch('/products', {
+      method: 'POST',
+      body: payload,
+    });
+  },
+  update(id, payload) {
+    return apiFetch(`/products/${id}`, {
+      method: 'PUT',
+      body: payload,
+    });
+  },
+  remove(id) {
+    return apiFetch(`/products/${id}`, {
+      method: 'DELETE',
+    });
+  },
+};
