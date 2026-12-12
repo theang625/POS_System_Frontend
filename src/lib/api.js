@@ -1,0 +1,86 @@
+const BASE_URL =
+  import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000/api/v1';
+
+const TOKEN_STORAGE_KEY = 'roast_till_auth_token';
+
+export function getStoredToken() {
+  try {
+    return localStorage.getItem(TOKEN_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setStoredToken(token) {
+  try {
+    if (token) {
+      localStorage.setItem(TOKEN_STORAGE_KEY, token);
+    } else {
+      localStorage.removeItem(TOKEN_STORAGE_KEY);
+    }
+  } catch {
+    // Ignore storage errors in restricted environments
+  }
+}
+
+export function clearStoredToken() {
+  setStoredToken(null);
+}
+
+/**
+ * Reusable fetch wrapper for the Coffee Shop POS /api/v1 endpoints.
+ */
+export async function apiFetch(path, { method = 'GET', body, token } = {}) {
+  const authToken = token ?? getStoredToken();
+  const headers = {
+    Accept: 'application/json',
+    'Content-Type': 'application/json',
+  };
+
+  if (authToken) {
+    headers.Authorization = `Bearer ${authToken}`;
+  }
+
+  const response = await fetch(`${BASE_URL}${path}`, {
+    method,
+    headers,
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  });
+
+  if (response.status === 204) {
+    return null;
+  }
+
+  let data = null;
+  const contentType = response.headers.get('content-type') || '';
+  if (contentType.includes('application/json')) {
+    data = await response.json();
+  }
+
+  if (!response.ok) {
+    const error = new Error(
+      data?.message || `Request failed with status ${response.status}`
+    );
+    error.status = response.status;
+    error.data = data;
+    throw error;
+  }
+
+  return data;
+}
+
+export const authApi = {
+  login(email, password) {
+    return apiFetch('/auth/login', {
+      method: 'POST',
+      body: { email, password },
+      token: null,
+    });
+  },
+  me(token) {
+    return apiFetch('/auth/me', { method: 'GET', token });
+  },
+  logout(token) {
+    return apiFetch('/auth/logout', { method: 'POST', token });
+  },
+};
