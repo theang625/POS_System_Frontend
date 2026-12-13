@@ -15,7 +15,13 @@ function formatReceiptDate(isoString) {
   });
 }
 
-export function ReceiptModal({ orderId, initialOrder, onClose, onOrderVoided }) {
+export function ReceiptModal({
+  orderId,
+  initialOrder,
+  onClose,
+  onOrderVoided,
+  allowVoid = true,
+}) {
   const [order, setOrder] = useState(initialOrder ?? null);
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState('');
@@ -276,7 +282,7 @@ export function ReceiptModal({ orderId, initialOrder, onClose, onOrderVoided }) 
           )}
 
           <div className="flex items-center justify-between gap-2.5">
-            {order && !isVoided ? (
+            {allowVoid && order && !isVoided ? (
               <button
                 type="button"
                 onClick={() => setConfirmVoid(true)}

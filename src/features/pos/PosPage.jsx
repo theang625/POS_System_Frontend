@@ -1,135 +1,378 @@
-import { Link } from 'react-router-dom';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { CheckoutModal } from '../../components/pos/CheckoutModal';
+import { DrinkOptionModal } from '../../components/pos/DrinkOptionModal';
 import { StaffShell } from '../../components/ui/StaffShell';
+import { useCustomerDisplaySync } from '../../hooks/useCustomerDisplaySync';
+import { useDebounce } from '../../hooks/useDebounce';
+import { categoriesApi, productsApi } from '../../lib/api';
+import { usePosCart } from '../../store/usePosCart';
+import { formatUsd } from '../../utils/currency';
 import { useAuth } from '../auth/useAuth';
+import { ReceiptModal } from '../orders/ReceiptModal';
+import { CategoryRail } from './CategoryRail';
+import { DrinkCatalogList } from './DrinkCatalogList';
+import { DrinkSpotlightCard } from './DrinkSpotlightCard';
+import { OrderTicketPanel } from './OrderTicketPanel';
 
 export function PosPage() {
   const { user, isAdmin } = useAuth();
 
+  // Catalog state
+  const [categories, setCategories] = useState([]);
+  const [products, setProducts] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [catalogError, setCatalogError] = useState('');
+
+  // Filters & Spotlight
+  const [selectedCategoryId, setSelectedCategoryId] = useState('all');
+  const [searchQuery, setSearchQuery] = useState('');
+  const debouncedSearch = useDebounce(searchQuery, 200);
+  const [inStockOnly, setInStockOnly] = useState(false);
+  const [spotlightProductId, setSpotlightProductId] = useState(null);
+
+  // Cart & Modals
+  const cart = usePosCart(products);
+  const [stockNotice, setStockNotice] = useState('');
+  const [optionModalState, setOptionModalState] = useState(null);
+  const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
+  const [checkoutPaymentMethod, setCheckoutPaymentMethod] = useState('cash');
+  const [completedReceiptOrder, setCompletedReceiptOrder] = useState(null);
+  const [lastOrderBanner, setLastOrderBanner] = useState(null);
+
+  // Live sync with Customer Display (PUT /display)
+  const { displaySyncState, notifyOrderCompleted } = useCustomerDisplaySync({
+    enabled: !isLoading,
+    cartItems: cart.cartItems,
+    subtotal: cart.subtotal,
+    discountAmount: cart.discountAmount,
+    totalAmount: cart.totalAmount,
+    totalKhr: cart.totalKhr,
+    isCheckoutOpen,
+    paymentMethod: checkoutPaymentMethod,
+  });
+
+  const loadCatalog = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) setIsLoading(true);
+    setCatalogError('');
+    try {
+      const [catsRes, prodsRes] = await Promise.all([
+        categoriesApi.list({ withCounts: true }),
+        productsApi.list({ activeOnly: true }),
+      ]);
+      setCategories(Array.isArray(catsRes) ? catsRes : []);
+      setProducts(
+        Array.isArray(prodsRes?.data)
+          ? prodsRes.data
+          : Array.isArray(prodsRes)
+            ? prodsRes
+            : []
+      );
+    } catch (err) {
+      setCatalogError(
+        err?.message ||
+          'Failed to load menu catalog. Ensure the POS backend is running.'
+      );
+    } finally {
+      if (!silent) setIsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadCatalog();
+  }, [loadCatalog]);
+
+  useEffect(() => {
+    if (!stockNotice) return undefined;
+    const timer = setTimeout(() => setStockNotice(''), 3200);
+    return () => clearTimeout(timer);
+  }, [stockNotice]);
+
+  const filteredProducts = useMemo(() => {
+    const term = debouncedSearch.trim().toLowerCase();
+    return products.filter((product) => {
+      if (product.is_active === false) return false;
+      if (
+        selectedCategoryId !== 'all' &&
+        Number(product.category_id) !== Number(selectedCategoryId)
+      ) {
+        return false;
+      }
+      if (inStockOnly && Number(product.stock_qty) <= 0) return false;
+      if (term) {
+        const matchesName = product.name?.toLowerCase().includes(term);
+        const matchesSku = product.sku?.toLowerCase().includes(term);
+        const matchesCat = product.category?.name?.toLowerCase().includes(term);
+        if (!matchesName && !matchesSku && !matchesCat) return false;
+      }
+      return true;
+    });
+  }, [products, selectedCategoryId, inStockOnly, debouncedSearch]);
+
+  const spotlightProduct = useMemo(() => {
+    if (filteredProducts.length === 0) return null;
+    return (
+      filteredProducts.find((p) => p.id === spotlightProductId) ??
+      filteredProducts[0]
+    );
+  }, [filteredProducts, spotlightProductId]);
+
+  const activeCategoryName = useMemo(() => {
+    if (selectedCategoryId === 'all') return 'All Drinks';
+    const cat = categories.find(
+      (c) => Number(c.id) === Number(selectedCategoryId)
+    );
+    return cat?.name || 'Menu';
+  }, [categories, selectedCategoryId]);
+
+  function handleQuickAdd(product, size = 'M') {
+    const result = cart.addQuickItem(product, size);
+    if (!result.ok) {
+      setStockNotice(result.message);
+      return;
+    }
+    setSpotlightProductId(product.id);
+  }
+
+  function handleOpenCustomize(product) {
+    const remaining = cart.getRemainingStock(product);
+    if (remaining <= 0) {
+      setStockNotice(`${product.name} is currently out of stock.`);
+      return;
+    }
+    setSpotlightProductId(product.id);
+    setOptionModalState({
+      product,
+      editingLineKey: null,
+      initialValues: {
+        size: 'M',
+        sugar: '100%',
+        ice: 'Normal Ice',
+        customNote: '',
+        quantity: 1,
+      },
+      maxAvailable: remaining,
+    });
+  }
+
+  function handleEditCartItem(cartItem) {
+    const product = products.find((p) => p.id === cartItem.productId) || {
+      id: cartItem.productId,
+      name: cartItem.name,
+      price: cartItem.unitPrice,
+      image_url: cartItem.imageUrl,
+      stock_qty: 99,
+    };
+    setOptionModalState({
+      product,
+      editingLineKey: cartItem.lineKey,
+      initialValues: { ...cartItem.options, quantity: cartItem.quantity },
+      maxAvailable: Math.max(
+        cartItem.quantity,
+        cart.getRemainingStock(product, cartItem.lineKey)
+      ),
+    });
+  }
+
+  function handleConfirmOptions(values) {
+    if (!optionModalState) return;
+    cart.upsertCustomizedItem({
+      product: optionModalState.product,
+      editingLineKey: optionModalState.editingLineKey,
+      ...values,
+    });
+    setOptionModalState(null);
+  }
+
+  function handleStepCartQty(lineKey, delta) {
+    const result = cart.stepItemQty(lineKey, delta);
+    if (!result.ok && result.message) setStockNotice(result.message);
+  }
+
+  function handleOrderComplete(createdOrder) {
+    setIsCheckoutOpen(false);
+    cart.clearCart();
+    setCompletedReceiptOrder(createdOrder);
+    setLastOrderBanner({
+      orderNumber: createdOrder?.order_number,
+      queueNumber: createdOrder?.queue_number,
+      totalAmount: createdOrder?.total_amount,
+      paymentMethod: createdOrder?.payment_method,
+    });
+    notifyOrderCompleted(createdOrder);
+    loadCatalog({ silent: true });
+  }
+
   return (
     <StaffShell
-      title="Cashier POS Terminal"
-      subtitle="3-Zone Roast & Till Workspace • 1 USD = 4,100 KHR"
+      title="Roast & Till POS"
+      subtitle={`Cashier Terminal • ${user?.name || 'Staff'} • 1 USD = 4,100 KHR`}
     >
-      <div className="grid grid-cols-1 lg:grid-cols-[72px_1fr_340px] gap-5 min-h-[calc(100vh-128px)]">
-        {/* Zone 1: Left Category Rail */}
-        <aside className="rounded-3xl bg-primary text-on-primary p-3 flex lg:flex-col items-center gap-3 overflow-x-auto">
-          {['Coffee', 'Tea', 'Smoothies', 'Pastry'].map((category, idx) => (
-            <button
-              key={category}
-              type="button"
-              className={`w-12 h-12 rounded-2xl label-sm flex items-center justify-center shrink-0 transition-all duration-100 cursor-pointer ${
-                idx === 0
-                  ? 'bg-accent text-on-primary font-semibold'
-                  : 'bg-white/10 text-on-primary-container hover:bg-white/15'
-              }`}
-              title={category}
+      <div className="grid grid-cols-1 lg:grid-cols-[72px_1fr_360px] gap-5 items-start">
+        <CategoryRail
+          categories={categories}
+          products={products}
+          selectedCategoryId={selectedCategoryId}
+          onSelectCategory={setSelectedCategoryId}
+        />
+
+        <section className="space-y-5 min-w-0">
+          {catalogError && (
+            <div
+              role="alert"
+              className="rounded-2xl bg-error-container px-4 py-3 text-error flex items-center justify-between gap-3"
             >
-              {category.slice(0, 3)}
-            </button>
-          ))}
-        </aside>
-
-        {/* Zone 2: Center Catalog Workspace */}
-        <section className="rounded-3xl bg-surface-container-lowest p-6 shadow-[0_8px_24px_-4px_rgba(35,26,22,0.06)] flex flex-col justify-between gap-6">
-          <div className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h2 className="headline-md text-on-surface">
-                  Welcome, {user?.name}
-                </h2>
-                <p className="body-sm text-on-surface-variant">
-                  Authenticated via <span className="mono-sm">GET /auth/me</span>{' '}
-                  as <span className="font-semibold capitalize">{user?.role}</span>
-                </p>
-              </div>
-              <Link
-                to="/customer-display"
-                target="_blank"
-                className="px-4 py-2 rounded-full bg-accent-soft text-secondary label-md hover:bg-accent/20 transition-colors"
+              <span className="body-sm font-medium">{catalogError}</span>
+              <button
+                type="button"
+                onClick={() => loadCatalog()}
+                className="px-3.5 py-1 rounded-full bg-error text-on-error label-sm shrink-0 cursor-pointer"
               >
-                Open Customer Display ↗
-              </Link>
+                Retry
+              </button>
             </div>
+          )}
 
-            <div className="rounded-2xl bg-surface-container-low p-5 space-y-2">
-              <p className="title-sm text-on-surface">
-                POS Catalog &amp; Drink Grid Ready
-              </p>
-              <p className="body-sm text-on-surface-variant">
-                Staff session and role protection are active. Cashiers can operate{' '}
-                <span className="mono-sm">/pos</span>, while{' '}
-                <span className="mono-sm">/admin/products</span> and{' '}
-                <span className="mono-sm">/admin/reports</span> are restricted to Admin accounts.
-              </p>
-              {!isAdmin && (
-                <p className="label-sm text-secondary pt-1">
-                  Note: You are signed in as Cashier — Admin tabs are hidden and protected by{' '}
-                  <span className="mono-sm">ProtectedRoute</span>.
-                </p>
-              )}
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
-            {[
-              { name: 'Iced Latte', price: '$3.25', khr: '13,325 ៛' },
-              { name: 'Iced Americano', price: '$2.50', khr: '10,250 ៛' },
-              { name: 'Hot Cappuccino', price: '$3.00', khr: '12,300 ៛' },
-            ].map((drink) => (
-              <div
-                key={drink.name}
-                className="rounded-2xl bg-surface-container-low p-4 flex items-center justify-between"
+          {stockNotice && (
+            <div
+              role="status"
+              className="rounded-2xl bg-accent-soft px-4 py-2.5 text-secondary body-sm font-medium flex items-center justify-between gap-2"
+            >
+              <span>{stockNotice}</span>
+              <button
+                type="button"
+                onClick={() => setStockNotice('')}
+                className="label-sm underline cursor-pointer"
               >
-                <div>
-                  <p className="title-sm text-on-surface">{drink.name}</p>
-                  <p className="mono-sm text-on-surface-variant">
-                    {drink.price} • {drink.khr}
-                  </p>
-                </div>
-                <span className="w-8 h-8 rounded-full bg-primary text-on-primary flex items-center justify-center label-lg">
-                  +
+                Dismiss
+              </button>
+            </div>
+          )}
+
+          {lastOrderBanner && (
+            <div className="rounded-2xl bg-primary text-on-primary px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <span className="px-2.5 py-0.5 rounded-full bg-accent text-on-primary mono-sm">
+                  Queue #
+                  {String(lastOrderBanner.queueNumber ?? '—').padStart(3, '0')}
                 </span>
+                <p className="body-sm">
+                  Order{' '}
+                  <span className="mono-sm font-semibold">
+                    {lastOrderBanner.orderNumber}
+                  </span>{' '}
+                  paid via{' '}
+                  <span className="uppercase font-semibold">
+                    {lastOrderBanner.paymentMethod}
+                  </span>{' '}
+                  ({formatUsd(lastOrderBanner.totalAmount)})
+                </p>
               </div>
-            ))}
-          </div>
+              <button
+                type="button"
+                onClick={() => setLastOrderBanner(null)}
+                className="label-sm text-on-primary-container hover:text-on-primary cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+          )}
+
+          <DrinkSpotlightCard
+            searchQuery={searchQuery}
+            onSearchChange={setSearchQuery}
+            inStockOnly={inStockOnly}
+            onToggleInStockOnly={() => setInStockOnly((prev) => !prev)}
+            isLoading={isLoading}
+            spotlightProduct={spotlightProduct}
+            spotlightRemaining={
+              spotlightProduct ? cart.getRemainingStock(spotlightProduct) : 0
+            }
+            spotlightInCart={
+              spotlightProduct
+                ? cart.cartQtyByProductId.get(spotlightProduct.id) || 0
+                : 0
+            }
+            onOpenCustomize={handleOpenCustomize}
+            onQuickAdd={handleQuickAdd}
+          />
+
+          <DrinkCatalogList
+            activeCategoryName={activeCategoryName}
+            products={filteredProducts}
+            isLoading={isLoading}
+            spotlightProductId={spotlightProduct?.id}
+            cartQtyByProductId={cart.cartQtyByProductId}
+            getRemainingStock={cart.getRemainingStock}
+            onSelectSpotlight={setSpotlightProductId}
+            onQuickAdd={handleQuickAdd}
+            onOpenCustomize={handleOpenCustomize}
+            onResetFilters={() => {
+              setSearchQuery('');
+              setSelectedCategoryId('all');
+              setInStockOnly(false);
+            }}
+          />
         </section>
 
-        {/* Zone 3: Right Order Ticket */}
-        <aside className="rounded-3xl bg-surface-container-lowest p-6 shadow-[0_8px_24px_-4px_rgba(35,26,22,0.06)] flex flex-col justify-between gap-5">
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <h3 className="headline-md text-on-surface">Order Ticket</h3>
-              <span className="mono-sm px-2.5 py-1 rounded-full bg-surface-container-low text-on-surface-variant">
-                Draft
-              </span>
-            </div>
-            <p className="body-sm text-on-surface-variant">
-              Select drinks from the catalog to build an order.
-            </p>
-          </div>
-
-          <div className="space-y-3">
-            <div className="rounded-2xl bg-surface-container-low p-4 space-y-2">
-              <div className="flex items-center justify-between body-sm text-on-surface-variant">
-                <span>Subtotal (USD)</span>
-                <span className="mono-sm text-on-surface">$0.00</span>
-              </div>
-              <div className="pt-2 border-t border-dashed border-outline-variant flex items-center justify-between">
-                <span className="title-sm text-on-surface">Total (KHR)</span>
-                <span className="mono-sm text-on-surface">0 ៛</span>
-              </div>
-            </div>
-
-            <button
-              type="button"
-              disabled
-              className="w-full h-12 rounded-full bg-primary text-on-primary label-lg opacity-50 cursor-not-allowed"
-            >
-              Checkout (Cash / KHQR)
-            </button>
-          </div>
-        </aside>
+        <OrderTicketPanel
+          cartItems={cart.cartItems}
+          itemCount={cart.itemCount}
+          displaySyncState={displaySyncState}
+          discountMode={cart.discountMode}
+          onDiscountModeChange={cart.setDiscountMode}
+          customDiscountInput={cart.customDiscountInput}
+          onCustomDiscountChange={cart.setCustomDiscountInput}
+          subtotal={cart.subtotal}
+          discountAmount={cart.discountAmount}
+          totalAmount={cart.totalAmount}
+          totalKhr={cart.totalKhr}
+          onClearCart={() => {
+            cart.clearCart();
+            setStockNotice('');
+          }}
+          onEditItem={handleEditCartItem}
+          onStepItemQty={handleStepCartQty}
+          onOpenCheckout={() => {
+            setCheckoutPaymentMethod('cash');
+            setIsCheckoutOpen(true);
+          }}
+        />
       </div>
+
+      {optionModalState && (
+        <DrinkOptionModal
+          product={optionModalState.product}
+          initialValues={optionModalState.initialValues}
+          maxAvailable={optionModalState.maxAvailable}
+          isEditing={Boolean(optionModalState.editingLineKey)}
+          onClose={() => setOptionModalState(null)}
+          onConfirm={handleConfirmOptions}
+        />
+      )}
+
+      {isCheckoutOpen && (
+        <CheckoutModal
+          items={cart.cartItems}
+          subtotal={cart.subtotal}
+          discountAmount={cart.discountAmount}
+          totalAmount={cart.totalAmount}
+          totalKhr={cart.totalKhr}
+          paymentMethod={checkoutPaymentMethod}
+          onPaymentMethodChange={setCheckoutPaymentMethod}
+          onClose={() => setIsCheckoutOpen(false)}
+          onOrderComplete={handleOrderComplete}
+        />
+      )}
+
+      {completedReceiptOrder && (
+        <ReceiptModal
+          orderId={completedReceiptOrder.id}
+          initialOrder={completedReceiptOrder}
+          allowVoid={isAdmin}
+          onClose={() => setCompletedReceiptOrder(null)}
+          onOrderVoided={() => loadCatalog({ silent: true })}
+        />
+      )}
     </StaffShell>
   );
 }

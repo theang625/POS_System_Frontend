@@ -156,9 +156,27 @@ export const ordersApi = {
   show(id) {
     return apiFetch(`/orders/${id}`);
   },
+  create(payload) {
+    return apiFetch('/orders', {
+      method: 'POST',
+      body: payload,
+    });
+  },
   voidOrder(id) {
     return apiFetch(`/orders/${id}/void`, {
       method: 'POST',
+    });
+  },
+};
+
+export const displayApi = {
+  get() {
+    return apiFetch('/display', { method: 'GET', token: null });
+  },
+  update(payload) {
+    return apiFetch('/display', {
+      method: 'PUT',
+      body: payload,
     });
   },
 };
