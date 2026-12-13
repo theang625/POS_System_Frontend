@@ -14,7 +14,8 @@ export function AppRouter() {
         path="/login"
         element={
           <GuestRoute>
-            <LoginPage />
+            {/* <LoginPage /> */}
+            <CustomerDisplayPage />
           </GuestRoute>
         }
       />

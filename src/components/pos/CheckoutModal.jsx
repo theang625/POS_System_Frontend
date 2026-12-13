@@ -7,95 +7,8 @@ import {
   roundUsd,
   usdToKhr,
 } from '../../utils/currency';
+import { KhqrCard } from './KhqrCard';
 import { NumPad } from './NumPad';
-
-function KhqrGraphic({ amountUsd, amountKhr }) {
-  return (
-    <div className="rounded-3xl bg-surface-container-lowest border border-outline-variant overflow-hidden shadow-sm max-w-[260px] mx-auto">
-      {/* KHQR Header */}
-      <div className="bg-[#E1232E] text-white px-4 py-2.5 flex items-center justify-between">
-        <span className="font-heading font-bold tracking-wider text-sm">
-          KHQR
-        </span>
-        <span className="text-[11px] font-medium opacity-90">
-          Bakong • Instant
-        </span>
-      </div>
-
-      {/* Merchant & Amount */}
-      <div className="px-4 pt-3 pb-2 border-b border-dashed border-outline-variant text-left">
-        <p className="label-sm text-on-surface-variant">Roast &amp; Till Coffee</p>
-        <div className="flex items-baseline justify-between gap-2 mt-0.5">
-          <span className="headline-md mono-sm text-on-surface">
-            {formatUsd(amountUsd)}
-          </span>
-          <span className="mono-sm text-secondary">{formatKhr(amountKhr)}</span>
-        </div>
-      </div>
-
-      {/* Stylized Static KHQR Pattern */}
-      <div className="p-4 flex flex-col items-center gap-2">
-        <div className="w-40 h-40 rounded-2xl bg-white p-2.5 border border-outline-variant flex items-center justify-center relative">
-          <svg
-            viewBox="0 0 100 100"
-            className="w-full h-full text-primary"
-            aria-label="Roast & Till KHQR Code"
-          >
-            {/* Corner Finder Squares */}
-            <rect x="4" y="4" width="24" height="24" rx="3" fill="none" stroke="currentColor" strokeWidth="5" />
-            <rect x="11" y="11" width="10" height="10" rx="1.5" fill="currentColor" />
-
-            <rect x="72" y="4" width="24" height="24" rx="3" fill="none" stroke="currentColor" strokeWidth="5" />
-            <rect x="79" y="11" width="10" height="10" rx="1.5" fill="currentColor" />
-
-            <rect x="4" y="72" width="24" height="24" rx="3" fill="none" stroke="currentColor" strokeWidth="5" />
-            <rect x="11" y="79" width="10" height="10" rx="1.5" fill="currentColor" />
-
-            {/* QR Matrix Modules */}
-            <rect x="36" y="6" width="6" height="6" fill="currentColor" />
-            <rect x="48" y="6" width="6" height="6" fill="currentColor" />
-            <rect x="60" y="6" width="6" height="6" fill="currentColor" />
-            <rect x="36" y="18" width="12" height="6" fill="currentColor" />
-            <rect x="54" y="18" width="6" height="12" fill="currentColor" />
-            <rect x="6" y="36" width="6" height="12" fill="currentColor" />
-            <rect x="18" y="36" width="12" height="6" fill="currentColor" />
-            <rect x="18" y="48" width="6" height="12" fill="currentColor" />
-            <rect x="6" y="54" width="6" height="12" fill="currentColor" />
-            <rect x="72" y="36" width="12" height="6" fill="currentColor" />
-            <rect x="88" y="36" width="6" height="18" fill="currentColor" />
-            <rect x="72" y="48" width="10" height="6" fill="currentColor" />
-            <rect x="36" y="72" width="6" height="12" fill="currentColor" />
-            <rect x="48" y="72" width="12" height="6" fill="currentColor" />
-            <rect x="66" y="72" width="6" height="6" fill="currentColor" />
-            <rect x="78" y="72" width="16" height="6" fill="currentColor" />
-            <rect x="48" y="84" width="6" height="10" fill="currentColor" />
-            <rect x="60" y="84" width="12" height="10" fill="currentColor" />
-            <rect x="78" y="84" width="6" height="10" fill="currentColor" />
-            <rect x="88" y="84" width="6" height="10" fill="currentColor" />
-
-            {/* Center Emblem */}
-            <circle cx="50" cy="50" r="12" fill="#E1232E" />
-            <text
-              x="50"
-              y="54"
-              textAnchor="middle"
-              fill="#FFFFFF"
-              fontSize="11"
-              fontWeight="700"
-              fontFamily="sans-serif"
-            >
-              $
-            </text>
-          </svg>
-        </div>
-        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-accent-soft text-secondary label-sm">
-          <span className="w-1.5 h-1.5 rounded-full bg-accent animate-pulse" />
-          Live on Customer Display
-        </span>
-      </div>
-    </div>
-  );
-}
 
 export function CheckoutModal({
   items,
@@ -332,7 +245,13 @@ export function CheckoutModal({
         ) : (
           /* KHQR Panel */
           <div className="space-y-3 py-1">
-            <KhqrGraphic amountUsd={totalAmount} amountKhr={totalKhr} />
+            <KhqrCard
+              amountUsd={totalAmount}
+              amountKhr={totalKhr}
+              size="md"
+              badgeText="Live on Customer Display"
+              footerText={null}
+            />
             <p className="text-center body-sm text-on-surface-variant">
               Customer scans KHQR on the counter display. Confirm once payment
               notification arrives.
