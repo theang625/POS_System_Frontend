@@ -1,3 +1,10 @@
+import {
+  Minus,
+  Plus,
+  ShoppingBag,
+  SlidersHorizontal,
+  Trash2,
+} from 'lucide-react';
 import { DISCOUNT_PRESETS } from '../../store/usePosCart';
 import { formatKhr, formatUsd, roundUsd } from '../../utils/currency';
 
@@ -16,6 +23,7 @@ export function OrderTicketPanel({
   onClearCart,
   onEditItem,
   onStepItemQty,
+  onRemoveItem,
   onOpenCheckout,
 }) {
   const activeDiscountPreset = DISCOUNT_PRESETS.find(
@@ -23,26 +31,31 @@ export function OrderTicketPanel({
   );
 
   return (
-    <aside className="rounded-3xl bg-surface-container-lowest p-5 shadow-[0_8px_24px_-4px_rgba(35,26,22,0.06)] flex flex-col justify-between gap-4 lg:sticky lg:top-20 lg:min-h-[calc(100vh-112px)] lg:max-h-[calc(100vh-112px)]">
+    <aside className="saas-card p-4 sm:p-5 flex flex-col justify-between gap-4 lg:sticky lg:top-20 lg:h-[calc(100vh-104px)]">
       {/* Header + Discount Bar + Scrollable Items */}
-      <div className="flex flex-col min-h-0 flex-1 space-y-4">
+      <div className="flex flex-col min-h-0 flex-1 space-y-3.5">
         <div className="flex items-start justify-between gap-2">
           <div>
             <div className="flex items-center gap-2">
-              <span className="label-sm text-on-surface-variant">
-                Active Register
+              <h2 className="headline-md text-on-surface">Current Order</h2>
+              <span className="px-2 py-0.5 rounded-full bg-surface-container-low border border-outline-variant/60 mono-sm text-on-surface">
+                {itemCount}
               </span>
+            </div>
+            <div className="flex items-center gap-1.5 mt-1">
               <span
-                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full label-sm ${
+                className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full label-sm ${
                   displaySyncState === 'synced'
-                    ? 'bg-accent-soft text-secondary'
+                    ? 'bg-success-container text-success'
                     : 'bg-surface-container-low text-on-surface-variant'
                 }`}
-                title="Live sync status with PUT /display"
+                title="Live sync status with Customer Display"
               >
                 <span
                   className={`w-1.5 h-1.5 rounded-full ${
-                    displaySyncState === 'synced' ? 'bg-accent' : 'bg-outline'
+                    displaySyncState === 'synced'
+                      ? 'bg-success animate-pulse'
+                      : 'bg-outline'
                   }`}
                 />
                 {displaySyncState === 'synced'
@@ -52,27 +65,21 @@ export function OrderTicketPanel({
                     : 'Display Ready'}
               </span>
             </div>
-            <h2 className="headline-md text-on-surface mt-0.5">
-              Order Ticket{' '}
-              <span className="mono-sm text-on-surface-variant font-normal">
-                ({itemCount})
-              </span>
-            </h2>
           </div>
 
           <button
             type="button"
             disabled={cartItems.length === 0}
             onClick={onClearCart}
-            className="px-3 py-1.5 rounded-full bg-surface-container-low text-on-surface-variant hover:text-error hover:bg-error-container/60 label-sm disabled:opacity-40 transition-colors cursor-pointer"
+            className="h-8 px-3 rounded-lg bg-surface-container-low text-on-surface-variant hover:text-error hover:bg-error-container/70 label-sm disabled:opacity-40 transition-colors cursor-pointer"
           >
-            Clear All
+            Clear
           </button>
         </div>
 
         {/* Discount Bar */}
-        <div className="rounded-2xl bg-surface-container-low p-2.5 space-y-2">
-          <div className="flex items-center justify-between gap-1">
+        <div className="rounded-xl bg-surface-container-low border border-outline-variant/60 p-2 space-y-2">
+          <div className="grid grid-cols-5 gap-1">
             {DISCOUNT_PRESETS.map((preset) => {
               const active = discountMode === preset.key;
               return (
@@ -80,9 +87,9 @@ export function OrderTicketPanel({
                   key={preset.key}
                   type="button"
                   onClick={() => onDiscountModeChange(preset.key)}
-                  className={`flex-1 py-1.5 px-1.5 rounded-full label-sm transition-all duration-100 cursor-pointer ${
+                  className={`py-1.5 px-1 rounded-lg label-sm font-medium transition-all duration-100 cursor-pointer ${
                     active
-                      ? 'bg-primary text-on-primary shadow-sm'
+                      ? 'bg-primary text-on-primary shadow-xs'
                       : 'text-on-surface-variant hover:text-on-surface'
                   }`}
                 >
@@ -98,10 +105,10 @@ export function OrderTicketPanel({
                 htmlFor="custom-discount-usd"
                 className="label-sm text-on-surface-variant shrink-0"
               >
-                Discount (USD)
+                Discount ($)
               </label>
               <div className="relative flex-1">
-                <span className="absolute left-3 top-1/2 -translate-y-1/2 mono-sm text-on-surface-variant">
+                <span className="absolute left-2.5 top-1/2 -translate-y-1/2 mono-sm text-on-surface-variant">
                   $
                 </span>
                 <input
@@ -113,7 +120,7 @@ export function OrderTicketPanel({
                   value={customDiscountInput}
                   onChange={(e) => onCustomDiscountChange(e.target.value)}
                   placeholder="0.00"
-                  className="w-full h-8 pl-6 pr-3 rounded-full bg-surface-container-lowest border border-outline-variant text-on-surface mono-sm focus:outline-none focus:border-accent"
+                  className="w-full h-8 pl-6 pr-2.5 rounded-lg bg-surface-container-lowest border border-outline-variant text-on-surface mono-sm focus:outline-none focus:border-accent"
                 />
               </div>
             </div>
@@ -121,14 +128,17 @@ export function OrderTicketPanel({
         </div>
 
         {/* Cart Items */}
-        <div className="flex-1 min-h-[160px] overflow-y-auto space-y-2.5 pr-0.5">
+        <div className="flex-1 min-h-[160px] overflow-y-auto space-y-2 pr-0.5">
           {cartItems.length === 0 ? (
-            <div className="h-full min-h-[180px] rounded-2xl border border-dashed border-outline-variant flex flex-col items-center justify-center text-center p-5 space-y-1.5">
-              <p className="title-sm text-on-surface">Ticket is empty</p>
-              <p className="body-sm text-on-surface-variant">
-                Tap <span className="font-semibold">+ M</span>,{' '}
-                <span className="font-semibold">+ L</span>, or{' '}
-                <span className="font-semibold">Options</span> to add drinks.
+            <div className="h-full min-h-[180px] rounded-xl border border-dashed border-outline-variant flex flex-col items-center justify-center text-center p-5 space-y-2">
+              <div className="w-10 h-10 rounded-xl bg-surface-container-low text-on-surface-variant flex items-center justify-center">
+                <ShoppingBag className="w-5 h-5" />
+              </div>
+              <p className="title-sm text-on-surface">Order cart is empty</p>
+              <p className="body-sm text-on-surface-variant max-w-[220px]">
+                Select <span className="font-semibold text-on-surface">+ M</span>,{' '}
+                <span className="font-semibold text-on-surface">+ L</span>, or{' '}
+                customize a drink from the menu.
               </p>
             </div>
           ) : (
@@ -137,47 +147,64 @@ export function OrderTicketPanel({
               return (
                 <div
                   key={item.lineKey}
-                  className="rounded-2xl bg-surface-container-low/80 px-3.5 py-3 flex items-start justify-between gap-2.5"
+                  className="rounded-xl bg-surface-container-low/75 border border-outline-variant/50 p-3 space-y-2"
                 >
-                  <div className="min-w-0 flex-1">
-                    <button
-                      type="button"
-                      onClick={() => onEditItem(item)}
-                      className="text-left group cursor-pointer max-w-full"
-                      title="Tap to edit Size, Sugar, or Ice"
-                    >
-                      <p className="title-sm text-on-surface truncate group-hover:text-secondary transition-colors">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0 flex-1">
+                      <p className="title-sm text-on-surface truncate">
                         {item.name}
                       </p>
                       <p className="label-sm text-on-surface-variant line-clamp-2 mt-0.5">
                         {item.optionsNote}
                       </p>
-                    </button>
-                  </div>
+                    </div>
 
-                  <div className="flex flex-col items-end gap-1.5 shrink-0">
-                    <span className="mono-sm font-semibold text-on-surface">
+                    <span className="mono-sm font-semibold text-on-surface shrink-0">
                       {formatUsd(lineTotal)}
                     </span>
-                    <div className="inline-flex items-center gap-1.5 rounded-full bg-surface-container-lowest border border-outline-variant/80 px-1 py-0.5">
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 pt-0.5">
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => onEditItem(item)}
+                        title="Edit customization"
+                        className="h-7 px-2 rounded-lg bg-surface-container-lowest border border-outline-variant text-on-surface-variant hover:text-on-surface label-sm inline-flex items-center gap-1 transition-colors cursor-pointer"
+                      >
+                        <SlidersHorizontal className="w-3 h-3" />
+                        <span>Edit</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onRemoveItem(item.lineKey, item.quantity)}
+                        title={`Remove ${item.name}`}
+                        aria-label={`Remove ${item.name}`}
+                        className="w-7 h-7 rounded-lg text-on-surface-variant hover:text-error hover:bg-error-container/70 flex items-center justify-center transition-colors cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+
+                    <div className="inline-flex items-center gap-1.5 rounded-lg bg-surface-container-lowest border border-outline-variant px-1 py-0.5">
                       <button
                         type="button"
                         onClick={() => onStepItemQty(item.lineKey, -1)}
                         aria-label={`Decrease ${item.name} quantity`}
-                        className="w-6 h-6 rounded-full text-on-surface hover:bg-surface-container-low flex items-center justify-center label-md cursor-pointer"
+                        className="w-6 h-6 rounded-md text-on-surface hover:bg-surface-container-low flex items-center justify-center cursor-pointer"
                       >
-                        −
+                        <Minus className="w-3.5 h-3.5" />
                       </button>
-                      <span className="mono-sm text-on-surface min-w-4 text-center">
+                      <span className="mono-sm text-on-surface min-w-5 text-center font-semibold">
                         {item.quantity}
                       </span>
                       <button
                         type="button"
                         onClick={() => onStepItemQty(item.lineKey, 1)}
                         aria-label={`Increase ${item.name} quantity`}
-                        className="w-6 h-6 rounded-full bg-accent text-on-primary hover:opacity-90 flex items-center justify-center label-md cursor-pointer"
+                        className="w-6 h-6 rounded-md bg-accent text-on-primary hover:bg-accent-hover flex items-center justify-center cursor-pointer"
                       >
-                        +
+                        <Plus className="w-3.5 h-3.5" />
                       </button>
                     </div>
                   </div>
@@ -190,7 +217,7 @@ export function OrderTicketPanel({
 
       {/* Bottom Receipt Summary & Checkout Button */}
       <div className="pt-3 border-t border-dashed border-outline-variant space-y-3 shrink-0">
-        <div className="space-y-1.5">
+        <div className="space-y-1">
           <div className="flex items-center justify-between body-sm text-on-surface-variant">
             <span>Subtotal</span>
             <span className="mono-sm text-on-surface">
@@ -230,9 +257,11 @@ export function OrderTicketPanel({
           type="button"
           disabled={cartItems.length === 0}
           onClick={onOpenCheckout}
-          className="w-full h-12 rounded-full bg-primary text-on-primary label-lg hover:bg-primary-container disabled:opacity-45 disabled:cursor-not-allowed transition-all duration-100 ease-out active:scale-[0.99] cursor-pointer"
+          className="w-full h-11 rounded-xl bg-primary text-on-primary label-lg hover:bg-primary-container disabled:opacity-45 disabled:cursor-not-allowed transition-all duration-150 active:scale-[0.99] cursor-pointer"
         >
-          Checkout (Cash / KHQR)
+          {cartItems.length > 0
+            ? `Checkout • ${formatUsd(totalAmount)}`
+            : 'Checkout (Cash / KHQR)'}
         </button>
       </div>
     </aside>

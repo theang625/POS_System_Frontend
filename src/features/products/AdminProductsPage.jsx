@@ -1,26 +1,46 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Coffee,
+  FolderOpen,
+  LayoutGrid,
+  List,
+  Minus,
+  Package,
+  Pencil,
+  Plus,
+  Search,
+  Trash2,
+} from 'lucide-react';
+import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
+import { ProductImage } from '../../components/ui/ProductImage';
 import { StaffShell } from '../../components/ui/StaffShell';
+import { useToast } from '../../components/ui/ToastContext';
 import { categoriesApi, productsApi } from '../../lib/api';
 import { formatKhr, formatUsd, usdToKhr } from '../../utils/currency';
 import { CategoryManagerModal } from './CategoryManagerModal';
 import { ProductFormModal } from './ProductFormModal';
 
 export function AdminProductsPage() {
+  const { showToast } = useToast();
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState('');
 
-  // Filters
+  // Filters & View Mode
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategoryId, setSelectedCategoryId] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all'); // 'all' | 'active' | 'hidden' | 'low_stock'
+  const [viewMode, setViewMode] = useState('table'); // 'table' | 'grid'
 
   // Modals & per-card busy state
   const [editingProduct, setEditingProduct] = useState(null);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
   const [busyProductIds, setBusyProductIds] = useState(() => new Set());
+  const [deletingProduct, setDeletingProduct] = useState(null);
 
   const loadData = useCallback(async ({ silent = false } = {}) => {
     if (!silent) setIsLoading(true);
@@ -130,8 +150,16 @@ export function AdminProductsPage() {
           prev.map((item) => (item.id === product.id ? res.data : item))
         );
       }
+      showToast({
+        title: `Stock updated: ${product.name}`,
+        description: `Quantity is now ${nextQty}`,
+        tone: 'success',
+        duration: 1800,
+      });
     } catch (err) {
-      setErrorMessage(err?.message || `Failed to update stock for ${product.name}.`);
+      setErrorMessage(
+        err?.message || `Failed to update stock for ${product.name}.`
+      );
     } finally {
       setProductBusy(product.id, false);
     }
@@ -141,40 +169,100 @@ export function AdminProductsPage() {
     setProductBusy(product.id, true);
     setErrorMessage('');
     try {
+      const nextActive = !product.is_active;
       const res = await productsApi.update(product.id, {
-        is_active: !product.is_active,
+        is_active: nextActive,
       });
       if (res?.data) {
         setProducts((prev) =>
           prev.map((item) => (item.id === product.id ? res.data : item))
         );
       }
+      showToast({
+        title: nextActive ? `${product.name} activated` : `${product.name} set inactive`,
+        tone: 'info',
+        duration: 2000,
+      });
     } catch (err) {
       setErrorMessage(
-        err?.message || `Failed to update visibility for ${product.name}.`
+        err?.message || `Failed to update status for ${product.name}.`
       );
     } finally {
       setProductBusy(product.id, false);
     }
   }
 
-  async function handleCreateProduct(payload) {
-    await productsApi.create(payload);
+  async function handleCreateProduct({ payload, imageFile, onUploadProgress }) {
+    const created = await productsApi.create(payload);
+    const createdId = created?.data?.id ?? created?.id;
+    if (imageFile && createdId) {
+      await productsApi.uploadImage(createdId, imageFile, onUploadProgress);
+    }
     setIsCreateOpen(false);
+    showToast({
+      title: 'Product created',
+      description: `${payload.name} added to catalog.`,
+      tone: 'success',
+    });
     await loadData({ silent: true });
   }
 
-  async function handleUpdateProduct(payload) {
+  async function handleUpdateProduct({
+    payload,
+    imageFile,
+    removeImage,
+    onUploadProgress,
+  }) {
     if (!editingProduct) return;
     await productsApi.update(editingProduct.id, payload);
+    if (imageFile) {
+      await productsApi.uploadImage(
+        editingProduct.id,
+        imageFile,
+        onUploadProgress
+      );
+    } else if (removeImage) {
+      await productsApi.deleteImage(editingProduct.id);
+    }
     setEditingProduct(null);
+    showToast({
+      title: 'Product updated',
+      description: `${payload.name} changes saved.`,
+      tone: 'success',
+    });
     await loadData({ silent: true });
   }
 
   async function handleDeleteProduct(productId) {
     await productsApi.remove(productId);
     setEditingProduct(null);
+    setDeletingProduct(null);
+    showToast({
+      title: 'Product deleted',
+      tone: 'info',
+    });
     await loadData({ silent: true });
+  }
+
+  async function handleConfirmInlineDelete() {
+    if (!deletingProduct) return;
+    setProductBusy(deletingProduct.id, true);
+    setErrorMessage('');
+    try {
+      await handleDeleteProduct(deletingProduct.id);
+    } catch (err) {
+      const target = deletingProduct;
+      setDeletingProduct(null);
+      if (err?.status === 409) {
+        setErrorMessage(
+          `Cannot delete "${target.name}" because it has order history. You can set it inactive instead.`
+        );
+      } else {
+        setErrorMessage(err?.message || 'Could not delete product.');
+      }
+    } finally {
+      setProductBusy(deletingProduct.id, false);
+    }
   }
 
   async function handleHideInstead(product) {
@@ -184,91 +272,123 @@ export function AdminProductsPage() {
 
   return (
     <StaffShell
-      title="Menu & Stock Manager"
-      subtitle="Admin-Only • Add/Edit/Hide Drinks, Categories & Stock Restock"
+      title="Products & Inventory"
+      subtitle="Manage menu items, pricing, categories, and stock levels"
+      headerActions={
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setIsCategoryModalOpen(true)}
+            className="h-9 px-3.5 rounded-xl border border-outline-variant bg-surface-container-lowest text-on-surface label-md font-medium hover:bg-surface-container-low inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+          >
+            <FolderOpen className="w-4 h-4 text-on-surface-variant" />
+            <span className="hidden sm:inline">Categories</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setIsCreateOpen(true)}
+            className="h-9 px-4 rounded-xl bg-primary text-on-primary label-md font-semibold hover:bg-primary-container inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Add Product</span>
+          </button>
+        </div>
+      }
     >
       <div className="space-y-5">
-        {/* Top Summary & Actions */}
-        <div className="rounded-3xl bg-surface-container-lowest p-5 sm:p-6 shadow-[0_8px_24px_-4px_rgba(35,26,22,0.06)] flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 flex-1">
-            <div className="rounded-2xl bg-surface-container-low px-4 py-3">
-              <p className="label-sm text-on-surface-variant">Total Drinks</p>
-              <p className="headline-md mono-sm text-on-surface mt-0.5">
+        {/* Product Statistics */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="saas-card p-4 flex items-center justify-between gap-3">
+            <div>
+              <p className="label-sm text-on-surface-variant">Total Products</p>
+              <p className="headline-lg mono-sm text-on-surface mt-1">
                 {stats.total}
               </p>
             </div>
-            <div className="rounded-2xl bg-surface-container-low px-4 py-3">
-              <p className="label-sm text-on-surface-variant">Active / Hidden</p>
-              <p className="headline-md mono-sm text-on-surface mt-0.5">
+            <div className="w-10 h-10 rounded-xl bg-surface-container-low text-primary flex items-center justify-center shrink-0">
+              <Package className="w-5 h-5" />
+            </div>
+          </div>
+
+          <div className="saas-card p-4 flex items-center justify-between gap-3">
+            <div>
+              <p className="label-sm text-on-surface-variant">Active / Inactive</p>
+              <p className="headline-lg mono-sm text-on-surface mt-1">
                 {stats.active}{' '}
-                <span className="text-on-surface-variant text-sm">
+                <span className="text-sm text-on-surface-variant font-normal">
                   / {stats.hidden}
                 </span>
               </p>
             </div>
-            <div className="rounded-2xl bg-surface-container-low px-4 py-3">
+            <div className="w-10 h-10 rounded-xl bg-success-container text-success flex items-center justify-center shrink-0">
+              <CheckCircle2 className="w-5 h-5" />
+            </div>
+          </div>
+
+          <div className="saas-card p-4 flex items-center justify-between gap-3">
+            <div>
               <p className="label-sm text-on-surface-variant">Categories</p>
-              <p className="headline-md mono-sm text-on-surface mt-0.5">
+              <p className="headline-lg mono-sm text-on-surface mt-1">
                 {categories.length}
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() =>
-                setStatusFilter((prev) =>
-                  prev === 'low_stock' ? 'all' : 'low_stock'
-                )
-              }
-              className={`rounded-2xl px-4 py-3 text-left transition-all duration-100 cursor-pointer ${
-                stats.lowStock > 0
-                  ? 'bg-error-container text-error'
-                  : 'bg-surface-container-low text-on-surface'
-              } ${
-                statusFilter === 'low_stock'
-                  ? 'ring-2 ring-error/50'
-                  : ''
-              }`}
-            >
-              <p className="label-sm opacity-90">Low-Stock Alerts</p>
-              <p className="headline-md mono-sm mt-0.5">{stats.lowStock}</p>
-            </button>
+            <div className="w-10 h-10 rounded-xl bg-accent-soft text-accent flex items-center justify-center shrink-0">
+              <FolderOpen className="w-5 h-5" />
+            </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-            <button
-              type="button"
-              onClick={() => setIsCategoryModalOpen(true)}
-              className="h-11 px-5 rounded-full border border-outline-variant bg-surface-container-lowest text-on-surface label-md hover:bg-surface-container-low transition-colors cursor-pointer"
+          <button
+            type="button"
+            onClick={() =>
+              setStatusFilter((prev) =>
+                prev === 'low_stock' ? 'all' : 'low_stock'
+              )
+            }
+            className={`saas-card p-4 flex items-center justify-between gap-3 text-left transition-all cursor-pointer ${
+              statusFilter === 'low_stock'
+                ? 'ring-2 ring-error/40 border-error/40'
+                : ''
+            }`}
+          >
+            <div>
+              <p className="label-sm text-on-surface-variant">Low-Stock Alerts</p>
+              <p
+                className={`headline-lg mono-sm mt-1 ${
+                  stats.lowStock > 0 ? 'text-error' : 'text-on-surface'
+                }`}
+              >
+                {stats.lowStock}
+              </p>
+            </div>
+            <div
+              className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                stats.lowStock > 0
+                  ? 'bg-error-container text-error'
+                  : 'bg-surface-container-low text-on-surface-variant'
+              }`}
             >
-              Manage Categories
-            </button>
-            <button
-              type="button"
-              onClick={() => setIsCreateOpen(true)}
-              className="h-11 px-6 rounded-full bg-primary text-on-primary label-lg hover:bg-primary-container transition-all duration-100 active:scale-[0.98] cursor-pointer"
-            >
-              + Add Drink
-            </button>
-          </div>
+              <AlertTriangle className="w-5 h-5" />
+            </div>
+          </button>
         </div>
 
         {/* Low-Stock Warning Banner */}
         {stats.lowStock > 0 && statusFilter !== 'low_stock' && (
-          <div className="rounded-2xl bg-error-container px-5 py-3.5 text-error flex flex-wrap items-center justify-between gap-3">
+          <div className="rounded-xl bg-warning-container border border-warning/25 px-4 py-3 text-on-warning-container flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-error shrink-0" />
+              <AlertTriangle className="w-4.5 h-4.5 text-warning shrink-0" />
               <p className="body-sm font-medium">
                 <span className="font-bold">{stats.lowStock}</span>{' '}
-                {stats.lowStock === 1 ? 'drink is' : 'drinks are'} at or below{' '}
-                <span className="mono-sm">low_stock_limit</span> and need restocking.
+                {stats.lowStock === 1 ? 'product is' : 'products are'} at or below
+                their low-stock threshold and need restocking.
               </p>
             </div>
             <button
               type="button"
               onClick={() => setStatusFilter('low_stock')}
-              className="px-4 py-1.5 rounded-full bg-error text-on-error label-sm cursor-pointer"
+              className="h-8 px-3.5 rounded-lg bg-warning text-on-warning label-sm font-semibold cursor-pointer"
             >
-              Filter Low Stock
+              View Low Stock
             </button>
           </div>
         )}
@@ -277,77 +397,97 @@ export function AdminProductsPage() {
         {errorMessage && (
           <div
             role="alert"
-            className="rounded-2xl bg-error-container px-5 py-3.5 text-error body-sm font-medium"
+            className="rounded-xl bg-error-container border border-error/20 px-4 py-3 text-error body-sm font-medium"
           >
             {errorMessage}
           </div>
         )}
 
-        {/* Search + Category & Status Filter Bar */}
-        <div className="rounded-3xl bg-surface-container-lowest p-4 sm:p-5 shadow-[0_8px_24px_-4px_rgba(35,26,22,0.06)] space-y-4">
-          <div className="flex flex-col md:flex-row md:items-center gap-3 justify-between">
+        {/* Search + Category & Stock Filter Toolbar */}
+        <div className="saas-card p-4 space-y-3.5">
+          <div className="flex flex-col lg:flex-row lg:items-center gap-3 justify-between">
             {/* Searchbar */}
             <div className="relative flex-1 max-w-md">
-              <svg
-                className="w-4 h-4 text-on-surface-variant absolute left-4 top-1/2 -translate-y-1/2"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <circle cx="11" cy="11" r="8" />
-                <line x1="21" y1="21" x2="16.65" y2="16.65" />
-              </svg>
+              <Search className="w-4 h-4 text-on-surface-variant absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="search"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search drinks or SKU..."
-                className="w-full h-11 pl-10 pr-4 rounded-2xl bg-surface-container-lowest border border-outline-variant text-on-surface body-md placeholder:text-on-surface-variant/60 focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/20"
+                placeholder="Search products by name or SKU..."
+                className="w-full h-10 pl-10 pr-4 rounded-xl bg-surface-container-low border border-transparent text-on-surface body-md placeholder:text-on-surface-variant/65 focus:outline-none focus:bg-surface-container-lowest focus:border-accent focus:ring-2 focus:ring-accent/20"
               />
             </div>
 
-            {/* Status Chips */}
-            <div className="flex flex-wrap items-center gap-1.5">
-              {[
-                { key: 'all', label: 'All Status' },
-                { key: 'active', label: 'Active' },
-                { key: 'hidden', label: 'Hidden' },
-                { key: 'low_stock', label: `Low Stock (${stats.lowStock})` },
-              ].map((chip) => {
-                const active = statusFilter === chip.key;
-                return (
-                  <button
-                    key={chip.key}
-                    type="button"
-                    onClick={() => setStatusFilter(chip.key)}
-                    className={`px-3.5 py-1.5 rounded-full label-sm transition-colors cursor-pointer ${
-                      active
-                        ? chip.key === 'low_stock'
-                          ? 'bg-error text-on-error'
-                          : 'bg-accent text-on-primary'
-                        : 'bg-surface-container-low text-on-surface-variant hover:text-on-surface'
-                    }`}
-                  >
-                    {chip.label}
-                  </button>
-                );
-              })}
+            <div className="flex flex-wrap items-center gap-2">
+              {/* Status & Stock Chips */}
+              <div className="flex flex-wrap items-center gap-1.5">
+                {[
+                  { key: 'all', label: 'All' },
+                  { key: 'active', label: 'Active' },
+                  { key: 'hidden', label: 'Inactive' },
+                  { key: 'low_stock', label: `Low Stock (${stats.lowStock})` },
+                ].map((chip) => {
+                  const active = statusFilter === chip.key;
+                  return (
+                    <button
+                      key={chip.key}
+                      type="button"
+                      onClick={() => setStatusFilter(chip.key)}
+                      className={`h-8.5 px-3 rounded-lg label-sm font-medium transition-colors cursor-pointer ${
+                        active
+                          ? chip.key === 'low_stock'
+                            ? 'bg-error text-on-error'
+                            : 'bg-primary text-on-primary'
+                          : 'bg-surface-container-low text-on-surface-variant hover:text-on-surface'
+                      }`}
+                    >
+                      {chip.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* View Switcher */}
+              <div className="hidden md:flex items-center p-0.5 rounded-lg bg-surface-container-low border border-outline-variant/60 ml-1">
+                <button
+                  type="button"
+                  onClick={() => setViewMode('table')}
+                  aria-label="Table view"
+                  title="Table view"
+                  className={`w-8 h-7.5 rounded-md flex items-center justify-center cursor-pointer ${
+                    viewMode === 'table'
+                      ? 'bg-surface-container-lowest text-on-surface shadow-xs'
+                      : 'text-on-surface-variant hover:text-on-surface'
+                  }`}
+                >
+                  <List className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewMode('grid')}
+                  aria-label="Grid view"
+                  title="Grid view"
+                  className={`w-8 h-7.5 rounded-md flex items-center justify-center cursor-pointer ${
+                    viewMode === 'grid'
+                      ? 'bg-surface-container-lowest text-on-surface shadow-xs'
+                      : 'text-on-surface-variant hover:text-on-surface'
+                  }`}
+                >
+                  <LayoutGrid className="w-4 h-4" />
+                </button>
+              </div>
             </div>
           </div>
 
-          {/* Category Pills */}
-          <div className="flex flex-wrap items-center gap-2 pt-1">
+          {/* Category Filter Pills */}
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
             <button
               type="button"
               onClick={() => setSelectedCategoryId('all')}
-              className={`px-4 py-1.5 rounded-full label-md transition-colors cursor-pointer ${
+              className={`h-8 px-3 rounded-lg label-sm font-medium shrink-0 transition-colors cursor-pointer border ${
                 selectedCategoryId === 'all'
-                  ? 'bg-primary text-on-primary'
-                  : 'bg-surface-container-low text-on-surface-variant hover:text-on-surface'
+                  ? 'bg-accent-soft text-secondary border-accent/40'
+                  : 'bg-surface-container-lowest text-on-surface-variant border-outline-variant hover:text-on-surface'
               }`}
             >
               All Categories ({products.length})
@@ -359,10 +499,10 @@ export function AdminProductsPage() {
                   key={cat.id}
                   type="button"
                   onClick={() => setSelectedCategoryId(cat.id)}
-                  className={`px-4 py-1.5 rounded-full label-md transition-colors cursor-pointer ${
+                  className={`h-8 px-3 rounded-lg label-sm font-medium shrink-0 transition-colors cursor-pointer border ${
                     isSelected
-                      ? 'bg-primary text-on-primary'
-                      : 'bg-surface-container-low text-on-surface-variant hover:text-on-surface'
+                      ? 'bg-accent-soft text-secondary border-accent/40'
+                      : 'bg-surface-container-lowest text-on-surface-variant border-outline-variant hover:text-on-surface'
                   }`}
                 >
                   {cat.name} ({cat.products_count ?? 0})
@@ -372,30 +512,24 @@ export function AdminProductsPage() {
           </div>
         </div>
 
-        {/* Drink Grid */}
+        {/* Product List / Table / Grid */}
         {isLoading ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-            {[1, 2, 3, 4, 5, 6].map((n) => (
+          <div className="saas-card p-5 space-y-3">
+            {[1, 2, 3, 4, 5].map((n) => (
               <div
                 key={n}
-                className="rounded-3xl bg-surface-container-lowest p-5 shadow-[0_8px_24px_-4px_rgba(35,26,22,0.06)] space-y-4"
-              >
-                <div className="flex gap-4">
-                  <div className="w-16 h-16 rounded-2xl bg-surface-container-low animate-pulse shrink-0" />
-                  <div className="flex-1 space-y-2">
-                    <div className="h-4 w-2/3 rounded-full bg-surface-container-high animate-pulse" />
-                    <div className="h-3 w-1/3 rounded-full bg-surface-container animate-pulse" />
-                  </div>
-                </div>
-                <div className="h-14 rounded-2xl bg-surface-container-low animate-pulse" />
-              </div>
+                className="h-14 rounded-xl bg-surface-container-low animate-pulse"
+              />
             ))}
           </div>
         ) : filteredProducts.length === 0 ? (
-          <div className="rounded-3xl bg-surface-container-lowest p-12 shadow-[0_8px_24px_-4px_rgba(35,26,22,0.06)] text-center space-y-3">
-            <p className="headline-md text-on-surface">No drinks match filters</p>
+          <div className="saas-card p-12 text-center space-y-3">
+            <div className="mx-auto w-12 h-12 rounded-2xl bg-surface-container-low text-on-surface-variant flex items-center justify-center">
+              <Coffee className="w-6 h-6" />
+            </div>
+            <p className="headline-md text-on-surface">No products match filters</p>
             <p className="body-sm text-on-surface-variant">
-              Try clearing your search or category filter, or add a new drink.
+              Try clearing your search or category filter, or add a new product.
             </p>
             <div className="pt-2 flex justify-center gap-2.5">
               <button
@@ -405,96 +539,300 @@ export function AdminProductsPage() {
                   setSelectedCategoryId('all');
                   setStatusFilter('all');
                 }}
-                className="px-5 py-2 rounded-full border border-outline-variant text-on-surface label-md cursor-pointer"
+                className="h-9 px-4 rounded-xl border border-outline-variant text-on-surface label-md cursor-pointer"
               >
                 Reset Filters
               </button>
               <button
                 type="button"
                 onClick={() => setIsCreateOpen(true)}
-                className="px-5 py-2 rounded-full bg-primary text-on-primary label-md cursor-pointer"
+                className="h-9 px-4 rounded-xl bg-primary text-on-primary label-md cursor-pointer"
               >
-                + Add Drink
+                + Add Product
               </button>
             </div>
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-            {filteredProducts.map((product) => {
-              const isLowStock = product.stock_qty <= product.low_stock_limit;
-              const isOut = product.stock_qty === 0;
-              const isBusy = busyProductIds.has(product.id);
-              const priceKhr = usdToKhr(product.price);
+          <>
+            {/* Desktop Table View */}
+            {viewMode === 'table' && (
+              <div className="hidden md:block saas-card overflow-hidden">
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse">
+                    <thead>
+                      <tr className="border-b border-outline-variant bg-surface-container-low/60">
+                        <th className="py-3 px-4 label-sm uppercase tracking-wider text-on-surface-variant font-semibold">
+                          Product
+                        </th>
+                        <th className="py-3 px-4 label-sm uppercase tracking-wider text-on-surface-variant font-semibold">
+                          Category
+                        </th>
+                        <th className="py-3 px-4 label-sm uppercase tracking-wider text-on-surface-variant font-semibold">
+                          Price
+                        </th>
+                        <th className="py-3 px-4 label-sm uppercase tracking-wider text-on-surface-variant font-semibold">
+                          Stock Management
+                        </th>
+                        <th className="py-3 px-4 label-sm uppercase tracking-wider text-on-surface-variant font-semibold">
+                          Status
+                        </th>
+                        <th className="py-3 px-4 label-sm uppercase tracking-wider text-on-surface-variant font-semibold text-right">
+                          Actions
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-outline-variant/60">
+                      {filteredProducts.map((product) => {
+                        const isLowStock =
+                          product.stock_qty <= product.low_stock_limit;
+                        const isOut = product.stock_qty === 0;
+                        const isBusy = busyProductIds.has(product.id);
+                        const priceKhr = usdToKhr(product.price);
 
-              return (
-                <article
-                  key={product.id}
-                  className={`rounded-3xl bg-surface-container-lowest p-5 shadow-[0_8px_24px_-4px_rgba(35,26,22,0.06)] flex flex-col justify-between gap-4 transition-opacity ${
-                    !product.is_active ? 'opacity-75' : ''
-                  }`}
-                >
-                  {/* Top: Thumbnail + Title + Status */}
-                  <div className="flex items-start gap-3.5">
-                    {product.image_url ? (
-                      <img
-                        src={product.image_url}
-                        alt={product.name}
-                        className="w-16 h-16 rounded-2xl object-cover bg-surface-container-low shrink-0"
-                      />
-                    ) : (
-                      <div className="w-16 h-16 rounded-2xl bg-accent-soft text-secondary flex items-center justify-center title-md shrink-0">
-                        {product.name?.slice(0, 2).toUpperCase()}
-                      </div>
-                    )}
+                        return (
+                          <tr
+                            key={product.id}
+                            className={`transition-colors hover:bg-surface-container-low/40 ${
+                              !product.is_active ? 'opacity-70' : ''
+                            }`}
+                          >
+                            {/* Product */}
+                            <td className="py-3.5 px-4">
+                              <div className="flex items-center gap-3 min-w-0">
+                                <ProductImage
+                                  src={product.image_url}
+                                  alt={product.name}
+                                  fallbackLabel={product.name?.slice(0, 2).toUpperCase()}
+                                  className="w-11 h-11 rounded-xl border border-outline-variant/60 shrink-0"
+                                  iconClassName="w-4 h-4"
+                                />
+                                <div className="min-w-0">
+                                  <p className="title-sm text-on-surface truncate">
+                                    {product.name}
+                                  </p>
+                                  <p className="mono-sm text-[11px] text-on-surface-variant">
+                                    {product.sku}
+                                  </p>
+                                </div>
+                              </div>
+                            </td>
 
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-start justify-between gap-2">
-                        <h3 className="title-md text-on-surface truncate">
-                          {product.name}
-                        </h3>
-                        <span
-                          className={`px-2.5 py-0.5 rounded-full label-sm shrink-0 ${
-                            product.is_active
-                              ? 'bg-accent-soft text-secondary'
-                              : 'bg-surface-container-high text-on-surface-variant'
-                          }`}
-                        >
-                          {product.is_active ? 'Active' : 'Hidden'}
-                        </span>
-                      </div>
+                            {/* Category */}
+                            <td className="py-3.5 px-4">
+                              <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-surface-container-low text-on-surface-variant label-sm">
+                                {product.category?.name ?? 'Uncategorized'}
+                              </span>
+                            </td>
 
-                      <div className="flex flex-wrap items-center gap-2 mt-1">
-                        <span className="mono-sm text-[11px] text-on-surface-variant">
-                          {product.sku}
-                        </span>
-                        <span className="text-outline-variant">•</span>
-                        <span className="label-sm text-on-surface-variant">
-                          {product.category?.name ?? 'Uncategorized'}
-                        </span>
-                      </div>
+                            {/* Price */}
+                            <td className="py-3.5 px-4">
+                              <p className="mono-sm font-semibold text-on-surface">
+                                {formatUsd(product.price)}
+                              </p>
+                              <p className="mono-sm text-[11px] text-on-surface-variant">
+                                {formatKhr(priceKhr)}
+                              </p>
+                            </td>
 
-                      <div className="mt-2 flex items-baseline gap-2">
-                        <span className="title-md mono-sm text-on-surface">
-                          {formatUsd(product.price)}
-                        </span>
-                        <span className="mono-sm text-[11px] text-on-surface-variant">
-                          {formatKhr(priceKhr)}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
+                            {/* Stock Management */}
+                            <td className="py-3.5 px-4">
+                              <div className="flex items-center gap-2">
+                                <span
+                                  className={`px-2 py-0.5 rounded-md mono-sm font-semibold min-w-12 text-center ${
+                                    isOut
+                                      ? 'bg-error-container text-error'
+                                      : isLowStock
+                                        ? 'bg-warning-container text-warning'
+                                        : 'bg-surface-container-low text-on-surface'
+                                  }`}
+                                >
+                                  {product.stock_qty}
+                                </span>
 
-                  {/* Stock Well & Low-Stock Warning */}
-                  <div
-                    className={`rounded-2xl p-3.5 space-y-2.5 ${
-                      isLowStock ? 'bg-error-container/65' : 'bg-surface-container-low'
+                                <div className="inline-flex items-center gap-1">
+                                  <button
+                                    type="button"
+                                    disabled={isBusy || product.stock_qty <= 0}
+                                    onClick={() => handleAdjustStock(product, -1)}
+                                    aria-label={`Decrease ${product.name} stock`}
+                                    className="w-7 h-7 rounded-lg border border-outline-variant bg-surface-container-lowest text-on-surface hover:bg-surface-container-low disabled:opacity-40 flex items-center justify-center cursor-pointer"
+                                  >
+                                    <Minus className="w-3.5 h-3.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={isBusy}
+                                    onClick={() => handleAdjustStock(product, 1)}
+                                    aria-label={`Increase ${product.name} stock`}
+                                    className="w-7 h-7 rounded-lg border border-outline-variant bg-surface-container-lowest text-on-surface hover:bg-surface-container-low disabled:opacity-40 flex items-center justify-center cursor-pointer"
+                                  >
+                                    <Plus className="w-3.5 h-3.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={isBusy}
+                                    onClick={() => handleAdjustStock(product, 5)}
+                                    className="h-7 px-2 rounded-lg bg-accent-soft text-secondary label-sm font-semibold hover:bg-accent hover:text-on-primary disabled:opacity-40 transition-colors cursor-pointer"
+                                  >
+                                    +5
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={isBusy}
+                                    onClick={() => handleAdjustStock(product, 10)}
+                                    className="h-7 px-2 rounded-lg bg-accent-soft text-secondary label-sm font-semibold hover:bg-accent hover:text-on-primary disabled:opacity-40 transition-colors cursor-pointer"
+                                  >
+                                    +10
+                                  </button>
+                                </div>
+                              </div>
+                            </td>
+
+                            {/* Active / Inactive Switch */}
+                            <td className="py-3.5 px-4">
+                              <button
+                                type="button"
+                                role="switch"
+                                aria-checked={product.is_active}
+                                disabled={isBusy}
+                                onClick={() => handleToggleVisibility(product)}
+                                className="inline-flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                              >
+                                <span
+                                  className={`relative w-9 h-5 rounded-full transition-colors ${
+                                    product.is_active
+                                      ? 'bg-success'
+                                      : 'bg-outline/40'
+                                  }`}
+                                >
+                                  <span
+                                    className={`block w-3.5 h-3.5 rounded-full bg-white shadow-xs transition-transform mt-0.75 ${
+                                      product.is_active
+                                        ? 'translate-x-4.5'
+                                        : 'translate-x-1'
+                                    }`}
+                                  />
+                                </span>
+                                <span
+                                  className={`label-sm font-medium ${
+                                    product.is_active
+                                      ? 'text-success'
+                                      : 'text-on-surface-variant'
+                                  }`}
+                                >
+                                  {product.is_active ? 'Active' : 'Inactive'}
+                                </span>
+                              </button>
+                            </td>
+
+                            {/* Actions */}
+                            <td className="py-3.5 px-4 text-right">
+                              <div className="inline-flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => setEditingProduct(product)}
+                                  className="h-8 px-3 rounded-lg border border-outline-variant bg-surface-container-lowest text-on-surface label-sm font-medium hover:bg-surface-container-low inline-flex items-center gap-1.5 cursor-pointer"
+                                >
+                                  <Pencil className="w-3.5 h-3.5" />
+                                  <span>Edit</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => setDeletingProduct(product)}
+                                  aria-label={`Delete ${product.name}`}
+                                  className="w-8 h-8 rounded-lg text-on-surface-variant hover:text-error hover:bg-error-container/70 flex items-center justify-center transition-colors cursor-pointer"
+                                >
+                                  <Trash2 className="w-4 h-4" />
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
+            {/* Grid View (always shown on mobile, optional on desktop) */}
+            <div
+              className={`grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 ${
+                viewMode === 'table' ? 'md:hidden' : ''
+              }`}
+            >
+              {filteredProducts.map((product) => {
+                const isLowStock = product.stock_qty <= product.low_stock_limit;
+                const isOut = product.stock_qty === 0;
+                const isBusy = busyProductIds.has(product.id);
+                const priceKhr = usdToKhr(product.price);
+
+                return (
+                  <article
+                    key={product.id}
+                    className={`saas-card p-4 flex flex-col justify-between gap-4 transition-opacity ${
+                      !product.is_active ? 'opacity-75' : ''
                     }`}
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
+                    <div className="flex items-start gap-3.5">
+                      <ProductImage
+                        src={product.image_url}
+                        alt={product.name}
+                        fallbackLabel={product.name?.slice(0, 2).toUpperCase()}
+                        className="w-14 h-14 rounded-xl border border-outline-variant/60 shrink-0"
+                        iconClassName="w-5 h-5"
+                      />
+
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-start justify-between gap-2">
+                          <h3 className="title-md text-on-surface truncate">
+                            {product.name}
+                          </h3>
+                          <span
+                            className={`px-2 py-0.5 rounded-md label-sm shrink-0 font-medium ${
+                              product.is_active
+                                ? 'bg-success-container text-success'
+                                : 'bg-surface-container-high text-on-surface-variant'
+                            }`}
+                          >
+                            {product.is_active ? 'Active' : 'Inactive'}
+                          </span>
+                        </div>
+
+                        <p className="label-sm text-on-surface-variant mt-0.5">
+                          {product.sku} • {product.category?.name ?? 'Uncategorized'}
+                        </p>
+
+                        <div className="mt-1.5 flex items-baseline gap-2">
+                          <span className="title-sm mono-sm text-on-surface">
+                            {formatUsd(product.price)}
+                          </span>
+                          <span className="mono-sm text-[11px] text-on-surface-variant">
+                            {formatKhr(priceKhr)}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div
+                      className={`rounded-xl p-3 space-y-2 border ${
+                        isOut
+                          ? 'bg-error-container/50 border-error/20'
+                          : isLowStock
+                            ? 'bg-warning-container/50 border-warning/20'
+                            : 'bg-surface-container-low border-outline-variant/60'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between">
                         <span
                           className={`label-sm font-semibold ${
-                            isLowStock ? 'text-error' : 'text-on-surface'
+                            isOut
+                              ? 'text-error'
+                              : isLowStock
+                                ? 'text-warning'
+                                : 'text-on-surface'
                           }`}
                         >
                           {isOut
@@ -503,87 +841,86 @@ export function AdminProductsPage() {
                               ? 'Low Stock Warning'
                               : 'In Stock'}
                         </span>
-                        <span className="mono-sm text-[11px] text-on-surface-variant">
-                          (min {product.low_stock_limit})
+                        <span className="mono-sm font-semibold text-on-surface">
+                          {product.stock_qty} qty
                         </span>
                       </div>
 
-                      <span
-                        className={`mono-sm font-semibold ${
-                          isLowStock ? 'text-error' : 'text-on-surface'
-                        }`}
-                      >
-                        {product.stock_qty} qty
-                      </span>
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            disabled={isBusy || product.stock_qty <= 0}
+                            onClick={() => handleAdjustStock(product, -1)}
+                            className="w-8 h-8 rounded-lg bg-surface-container-lowest border border-outline-variant text-on-surface flex items-center justify-center disabled:opacity-40 cursor-pointer"
+                          >
+                            <Minus className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => handleAdjustStock(product, 1)}
+                            className="w-8 h-8 rounded-lg bg-surface-container-lowest border border-outline-variant text-on-surface flex items-center justify-center disabled:opacity-40 cursor-pointer"
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+
+                        <div className="flex items-center gap-1.5">
+                          {[5, 10].map((amount) => (
+                            <button
+                              key={amount}
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => handleAdjustStock(product, amount)}
+                              className="h-8 px-2.5 rounded-lg bg-accent text-on-primary label-sm font-semibold hover:bg-accent-hover disabled:opacity-50 cursor-pointer"
+                            >
+                              +{amount}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
                     </div>
 
-                    {/* Restock Steppers */}
                     <div className="flex items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => handleToggleVisibility(product)}
+                        className="h-9 px-3.5 rounded-xl border border-outline-variant text-on-surface label-sm font-medium hover:bg-surface-container-low cursor-pointer"
+                      >
+                        {product.is_active ? 'Set Inactive' : 'Set Active'}
+                      </button>
+
                       <div className="flex items-center gap-1.5">
                         <button
                           type="button"
-                          disabled={isBusy || product.stock_qty <= 0}
-                          onClick={() => handleAdjustStock(product, -1)}
-                          aria-label={`Decrease ${product.name} stock`}
-                          className="w-8 h-8 rounded-full bg-surface-container-lowest border border-outline-variant text-on-surface label-md flex items-center justify-center hover:bg-surface-container disabled:opacity-40 cursor-pointer"
+                          disabled={isBusy}
+                          onClick={() => setDeletingProduct(product)}
+                          aria-label={`Delete ${product.name}`}
+                          className="w-9 h-9 rounded-xl border border-outline-variant text-error hover:bg-error-container/60 flex items-center justify-center cursor-pointer"
                         >
-                          −
+                          <Trash2 className="w-4 h-4" />
                         </button>
                         <button
                           type="button"
                           disabled={isBusy}
-                          onClick={() => handleAdjustStock(product, 1)}
-                          aria-label={`Increase ${product.name} stock`}
-                          className="w-8 h-8 rounded-full bg-surface-container-lowest border border-outline-variant text-on-surface label-md flex items-center justify-center hover:bg-surface-container disabled:opacity-40 cursor-pointer"
+                          onClick={() => setEditingProduct(product)}
+                          className="h-9 px-4 rounded-xl bg-primary text-on-primary label-sm font-medium hover:bg-primary-container cursor-pointer"
                         >
-                          +
+                          Edit
                         </button>
                       </div>
-
-                      <div className="flex items-center gap-1.5">
-                        {[5, 10].map((amount) => (
-                          <button
-                            key={amount}
-                            type="button"
-                            disabled={isBusy}
-                            onClick={() => handleAdjustStock(product, amount)}
-                            className="px-2.5 py-1 rounded-full bg-accent text-on-primary label-sm hover:opacity-90 disabled:opacity-50 transition-opacity cursor-pointer"
-                          >
-                            +{amount}
-                          </button>
-                        ))}
-                      </div>
                     </div>
-                  </div>
-
-                  {/* Card Footer Actions */}
-                  <div className="flex items-center justify-between gap-2 pt-0.5">
-                    <button
-                      type="button"
-                      disabled={isBusy}
-                      onClick={() => handleToggleVisibility(product)}
-                      className="px-4 py-2 rounded-full border border-outline-variant text-on-surface label-sm hover:bg-surface-container-low disabled:opacity-50 transition-colors cursor-pointer"
-                    >
-                      {product.is_active ? 'Hide Drink' : 'Show Drink'}
-                    </button>
-
-                    <button
-                      type="button"
-                      disabled={isBusy}
-                      onClick={() => setEditingProduct(product)}
-                      className="px-4 py-2 rounded-full bg-primary text-on-primary label-sm hover:bg-primary-container disabled:opacity-50 transition-colors cursor-pointer"
-                    >
-                      Edit Details
-                    </button>
-                  </div>
-                </article>
-              );
-            })}
-          </div>
+                  </article>
+                );
+              })}
+            </div>
+          </>
         )}
       </div>
 
-      {/* Add / Edit Drink Modal */}
+      {/* Add / Edit Product Modal */}
       {(isCreateOpen || editingProduct) && (
         <ProductFormModal
           product={editingProduct}
@@ -606,6 +943,19 @@ export function AdminProductsPage() {
           onChanged={() => loadData({ silent: true })}
         />
       )}
+
+      {/* Confirm Inline Delete */}
+      <ConfirmDialog
+        open={Boolean(deletingProduct)}
+        title="Delete Product"
+        description={`Are you sure you want to delete "${deletingProduct?.name}"? This action cannot be undone.`}
+        confirmLabel="Delete Product"
+        isBusy={
+          deletingProduct ? busyProductIds.has(deletingProduct.id) : false
+        }
+        onCancel={() => setDeletingProduct(null)}
+        onConfirm={handleConfirmInlineDelete}
+      />
     </StaffShell>
   );
 }

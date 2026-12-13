@@ -1,13 +1,14 @@
+import { Coffee, Sparkles } from 'lucide-react';
 import { EXCHANGE_RATE_KHR } from '../../utils/currency';
 
 export function DisplayIdleView() {
   return (
     <div className="flex-1 grid grid-cols-1 lg:grid-cols-[1.2fr_1fr] gap-6 items-stretch">
       {/* Left: Warm Deep Espresso Brand Hero */}
-      <section className="rounded-3xl bg-primary text-on-primary p-8 sm:p-12 shadow-[0_8px_24px_-4px_rgba(35,26,22,0.12)] flex flex-col justify-between gap-8 relative overflow-hidden">
+      <section className="rounded-2xl bg-primary text-on-primary p-8 sm:p-12 shadow-[0_12px_32px_-8px_rgba(44,30,24,0.22)] flex flex-col justify-between gap-8 relative overflow-hidden">
         <div className="space-y-5 relative z-10">
           <span className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/10 text-on-primary-container label-md">
-            <span className="w-2 h-2 rounded-full bg-accent" />
+            <Sparkles className="w-3.5 h-3.5 text-accent" />
             Freshly Roasted • Handcrafted to Order
           </span>
 
@@ -17,7 +18,7 @@ export function DisplayIdleView() {
             <span className="text-accent">Roast &amp; Till</span>
           </h1>
 
-          <p className="body-md text-on-primary-container max-w-md text-base leading-relaxed">
+          <p className="body-md text-on-primary-container/90 max-w-md text-base leading-relaxed">
             Tell our barista your favorite drink, cup size, sugar, and ice
             level. Your live order total and KHQR code will appear right here.
           </p>
@@ -34,9 +35,9 @@ export function DisplayIdleView() {
           ].map((item) => (
             <div
               key={item.label}
-              className="rounded-2xl bg-white/10 px-4 py-3.5 backdrop-blur-xs"
+              className="rounded-xl bg-white/10 border border-white/10 px-4 py-3.5 backdrop-blur-xs"
             >
-              <p className="label-sm text-on-primary-container opacity-80">
+              <p className="label-sm text-on-primary-container/75">
                 {item.label}
               </p>
               <p className="title-sm mono-sm text-on-primary mt-1">
@@ -48,9 +49,10 @@ export function DisplayIdleView() {
       </section>
 
       {/* Right: Ready for Next Customer Card */}
-      <aside className="rounded-3xl bg-surface-container-lowest p-8 shadow-[0_8px_24px_-4px_rgba(35,26,22,0.06)] flex flex-col justify-between gap-6">
+      <aside className="saas-card p-8 flex flex-col justify-between gap-6">
         <div className="space-y-2">
-          <span className="inline-flex items-center px-3 py-1 rounded-full bg-accent-soft text-secondary label-sm">
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-accent-soft text-secondary label-sm font-medium">
+            <Coffee className="w-3.5 h-3.5" />
             Ready for Order
           </span>
           <h2 className="headline-lg text-on-surface">
@@ -79,7 +81,7 @@ export function DisplayIdleView() {
           ].map((step) => (
             <div
               key={step.title}
-              className="rounded-2xl bg-surface-container-low p-4 space-y-1"
+              className="rounded-xl bg-surface-container-low border border-outline-variant/60 p-4 space-y-1"
             >
               <p className="title-sm text-on-surface">{step.title}</p>
               <p className="body-sm text-on-surface-variant">{step.desc}</p>
@@ -87,7 +89,7 @@ export function DisplayIdleView() {
           ))}
         </div>
 
-        <div className="pt-2 border-t border-dashed border-outline-variant flex items-center justify-between text-on-surface-variant label-sm">
+        <div className="pt-3 border-t border-dashed border-outline-variant flex items-center justify-between text-on-surface-variant label-sm">
           <span>Cash &amp; Bakong KHQR Accepted</span>
           <span className="mono-sm text-secondary font-semibold">
             1 USD = {EXCHANGE_RATE_KHR.toLocaleString('en-US')} ៛

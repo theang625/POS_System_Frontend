@@ -1,19 +1,33 @@
 import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
+import {
+  AlertCircle,
+  ArrowRight,
+  Coffee,
+  Eye,
+  EyeOff,
+  Lock,
+  Mail,
+  Monitor,
+  ShieldCheck,
+  UserCheck,
+} from 'lucide-react';
 import { useAuth } from './useAuth';
 
 const ROLE_PRESETS = {
   cashier: {
     label: 'Cashier',
+    icon: UserCheck,
     email: 'cashier@coffeeshop.com',
     password: 'password123',
-    hint: 'POS register & customer display',
+    hint: 'POS register & live customer display',
   },
   admin: {
-    label: 'Admin Access',
+    label: 'Admin',
+    icon: ShieldCheck,
     email: 'admin@coffeeshop.com',
     password: 'password123',
-    hint: 'Full access: POS, products & reports',
+    hint: 'Full access: POS, products, stock & reports',
   },
 };
 
@@ -82,218 +96,192 @@ export function LoginPage() {
 
   return (
     <div className="min-h-screen bg-background flex flex-col items-center justify-center p-4 sm:p-6">
-      <div className="w-full max-w-[440px] rounded-3xl bg-surface-container-lowest p-7 sm:p-9 shadow-[0_8px_24px_-4px_rgba(35,26,22,0.06)] space-y-6">
-        {/* Brand Header */}
-        <div className="text-center space-y-3">
-          <div className="mx-auto w-13 h-13 rounded-2xl bg-primary text-on-primary flex items-center justify-center shadow-sm">
-            <svg
-              className="w-6 h-6"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <path d="M17 8h1a4 4 0 1 1 0 8h-1" />
-              <path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z" />
-              <line x1="6" y1="2" x2="6" y2="4" />
-              <line x1="10" y1="2" x2="10" y2="4" />
-              <line x1="14" y1="2" x2="14" y2="4" />
-            </svg>
+      <div className="w-full max-w-[920px] saas-card overflow-hidden grid grid-cols-1 md:grid-cols-[1fr_1.15fr]">
+        {/* Left: Coffee Shop Brand Panel */}
+        <div className="bg-primary text-on-primary p-8 sm:p-10 flex flex-col justify-between gap-8">
+          <div className="space-y-6">
+            <div className="flex items-center gap-3">
+              <div className="w-11 h-11 rounded-xl bg-accent text-on-primary flex items-center justify-center shadow-sm">
+                <Coffee className="w-5.5 h-5.5" />
+              </div>
+              <div>
+                <p className="title-md text-on-primary leading-tight">
+                  Roast &amp; Till
+                </p>
+                <p className="label-sm text-on-primary-container/80">
+                  Coffee Shop POS
+                </p>
+              </div>
+            </div>
+
+            <div className="space-y-3">
+              <h1 className="font-heading text-3xl font-bold tracking-tight leading-tight">
+                Craft every cup,
+                <br />
+                <span className="text-accent">streamline every order.</span>
+              </h1>
+              <p className="body-md text-on-primary-container/85 leading-relaxed">
+                Fast counter checkout, drink customization, real-time stock
+                tracking, and dual-currency KHQR &amp; cash payments.
+              </p>
+            </div>
           </div>
 
-          <div className="space-y-1">
-            <h1 className="headline-lg text-on-surface">Roast &amp; Till</h1>
-            <p className="body-sm text-on-surface-variant">
-              Coffee Shop POS • Staff Terminal Sign In
+          <div className="space-y-3 pt-4 border-t border-white/10">
+            <div className="flex items-center justify-between text-on-primary-container/80 label-sm">
+              <span>Counter Display</span>
+              <Link
+                to="/customer-display"
+                className="inline-flex items-center gap-1.5 text-accent hover:underline font-medium"
+              >
+                <Monitor className="w-3.5 h-3.5" />
+                <span>Open Screen</span>
+              </Link>
+            </div>
+            <p className="mono-sm text-[11px] text-on-primary-container/60">
+              1 USD = 4,100 KHR • Cash &amp; Bakong KHQR
             </p>
           </div>
         </div>
 
-        {/* Role Preset Switcher (matches Figma Login pill toggle) */}
-        <div className="space-y-2">
-          <div
-            className="grid grid-cols-2 gap-1.5 p-1 rounded-full bg-surface-container-low"
-            role="tablist"
-            aria-label="Demo role presets"
-          >
-            {Object.entries(ROLE_PRESETS).map(([key, preset]) => {
-              const isActive = selectedPreset === key;
-              return (
-                <button
-                  key={key}
-                  type="button"
-                  role="tab"
-                  aria-selected={isActive}
-                  onClick={() => handlePresetSelect(key)}
-                  className={`py-2 px-4 rounded-full label-md transition-all duration-100 ease-out cursor-pointer ${
-                    isActive
-                      ? 'bg-primary text-on-primary shadow-sm'
-                      : 'text-on-surface-variant hover:text-on-surface'
-                  }`}
-                >
-                  {preset.label}
-                </button>
-              );
-            })}
-          </div>
-          <p className="text-center label-sm text-on-surface-variant">
-            {ROLE_PRESETS[selectedPreset].hint}
-          </p>
-        </div>
-
-        {/* Error Alert */}
-        {errorMessage && (
-          <div
-            role="alert"
-            className="rounded-2xl bg-error-container px-4 py-3 text-error flex items-start gap-2.5"
-          >
-            <svg
-              className="w-4 h-4 mt-0.5 shrink-0"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <circle cx="12" cy="12" r="10" />
-              <line x1="12" y1="8" x2="12" y2="12" />
-              <line x1="12" y1="16" x2="12.01" y2="16" />
-            </svg>
-            <span className="body-sm font-medium">{errorMessage}</span>
-          </div>
-        )}
-
-        {/* Email & Password Form */}
-        <form onSubmit={handleSubmit} className="space-y-4" noValidate>
-          <div className="space-y-1.5">
-            <label
-              htmlFor="staff-email"
-              className="block label-md text-on-surface"
-            >
-              Staff Email
-            </label>
-            <input
-              id="staff-email"
-              name="email"
-              type="email"
-              autoComplete="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="staff@coffeeshop.com"
-              className="w-full h-11 px-4 rounded-2xl bg-surface-container-lowest border border-outline-variant text-on-surface body-md placeholder:text-on-surface-variant/60 focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 transition-all duration-100"
-              required
-            />
+        {/* Right: Sign In Form */}
+        <div className="p-7 sm:p-10 flex flex-col justify-center space-y-6 bg-surface-container-lowest">
+          <div className="space-y-1">
+            <h2 className="headline-lg text-on-surface">Staff Sign In</h2>
+            <p className="body-sm text-on-surface-variant">
+              Sign in with your staff credentials to open the register.
+            </p>
           </div>
 
-          <div className="space-y-1.5">
-            <label
-              htmlFor="staff-password"
-              className="block label-md text-on-surface"
+          {/* Quick Role Switcher */}
+          <div className="space-y-2">
+            <div
+              className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-surface-container-low border border-outline-variant/60"
+              role="tablist"
+              aria-label="Quick role presets"
             >
-              Password
-            </label>
-            <div className="relative">
-              <input
-                id="staff-password"
-                name="password"
-                type={showPassword ? 'text' : 'password'}
-                autoComplete="current-password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Enter your password"
-                className="w-full h-11 pl-4 pr-11 rounded-2xl bg-surface-container-lowest border border-outline-variant text-on-surface body-md placeholder:text-on-surface-variant/60 focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 transition-all duration-100"
-                required
-              />
-              <button
-                type="button"
-                onClick={() => setShowPassword((prev) => !prev)}
-                aria-label={showPassword ? 'Hide password' : 'Show password'}
-                className="absolute right-3 top-1/2 -translate-y-1/2 p-1.5 rounded-full text-on-surface-variant hover:text-on-surface transition-colors cursor-pointer"
-              >
-                {showPassword ? (
-                  <svg
-                    className="w-4 h-4"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
+              {Object.entries(ROLE_PRESETS).map(([key, preset]) => {
+                const isActive = selectedPreset === key;
+                const Icon = preset.icon;
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    role="tab"
+                    aria-selected={isActive}
+                    onClick={() => handlePresetSelect(key)}
+                    className={`py-2 px-3 rounded-lg label-md font-medium inline-flex items-center justify-center gap-2 transition-all duration-150 cursor-pointer ${
+                      isActive
+                        ? 'bg-surface-container-lowest text-on-surface shadow-sm border border-outline-variant/60'
+                        : 'text-on-surface-variant hover:text-on-surface'
+                    }`}
                   >
-                    <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94" />
-                    <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19" />
-                    <line x1="1" y1="1" x2="23" y2="23" />
-                  </svg>
-                ) : (
-                  <svg
-                    className="w-4 h-4"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                  >
-                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
-                    <circle cx="12" cy="12" r="3" />
-                  </svg>
-                )}
-              </button>
+                    <Icon
+                      className={`w-4 h-4 ${
+                        isActive ? 'text-accent' : 'text-on-surface-variant'
+                      }`}
+                    />
+                    <span>{preset.label}</span>
+                  </button>
+                );
+              })}
             </div>
+            <p className="label-sm text-on-surface-variant">
+              {ROLE_PRESETS[selectedPreset].hint}
+            </p>
           </div>
 
-          <button
-            type="submit"
-            disabled={isSubmitting}
-            className="w-full h-12 rounded-full bg-primary text-on-primary label-lg flex items-center justify-center gap-2 hover:bg-primary-container disabled:opacity-60 transition-all duration-100 ease-out active:scale-[0.99] cursor-pointer"
-          >
-            {isSubmitting ? (
-              <>
-                <span className="w-4 h-4 rounded-full border-2 border-on-primary/30 border-t-accent animate-spin" />
-                <span>Signing In...</span>
-              </>
-            ) : (
-              <span>Sign In to Register</span>
-            )}
-          </button>
-        </form>
-
-        {/* Terminal Status Well (mirrors Figma Login bottom status box) */}
-        <div className="rounded-2xl bg-surface-container-low p-4 space-y-2.5">
-          <div className="flex items-center justify-between text-on-surface-variant">
-            <span className="label-sm">Auth Endpoints</span>
-            <span className="mono-sm text-[11px] text-secondary bg-accent-soft px-2 py-0.5 rounded-full">
-              Sanctum Bearer
-            </span>
-          </div>
-          <div className="flex items-center justify-between mono-sm text-[11px] text-on-surface-variant">
-            <span>POST /auth/login</span>
-            <span>GET /auth/me</span>
-          </div>
-          <div className="pt-1 border-t border-dashed border-outline-variant flex items-center justify-between">
-            <span className="label-sm text-on-surface-variant">
-              Public Counter Screen
-            </span>
-            <Link
-              to="/customer-display"
-              className="label-sm text-secondary hover:text-accent transition-colors"
+          {/* Error Alert */}
+          {errorMessage && (
+            <div
+              role="alert"
+              className="rounded-xl bg-error-container border border-error/20 px-4 py-3 text-error flex items-start gap-2.5"
             >
-              Open /customer-display →
-            </Link>
-          </div>
+              <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
+              <span className="body-sm font-medium">{errorMessage}</span>
+            </div>
+          )}
+
+          {/* Email & Password Form */}
+          <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+            <div className="space-y-1.5">
+              <label
+                htmlFor="staff-email"
+                className="block label-md font-medium text-on-surface"
+              >
+                Staff Email
+              </label>
+              <div className="relative">
+                <Mail className="w-4 h-4 text-on-surface-variant absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  id="staff-email"
+                  name="email"
+                  type="email"
+                  autoComplete="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="staff@coffeeshop.com"
+                  className="w-full h-11 pl-10 pr-4 rounded-xl bg-surface-container-lowest border border-outline-variant text-on-surface body-md placeholder:text-on-surface-variant/60 focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 transition-all"
+                  required
+                />
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor="staff-password"
+                className="block label-md font-medium text-on-surface"
+              >
+                Password
+              </label>
+              <div className="relative">
+                <Lock className="w-4 h-4 text-on-surface-variant absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  id="staff-password"
+                  name="password"
+                  type={showPassword ? 'text' : 'password'}
+                  autoComplete="current-password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Enter your password"
+                  className="w-full h-11 pl-10 pr-11 rounded-xl bg-surface-container-lowest border border-outline-variant text-on-surface body-md placeholder:text-on-surface-variant/60 focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 transition-all"
+                  required
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container-low transition-colors cursor-pointer"
+                >
+                  {showPassword ? (
+                    <EyeOff className="w-4 h-4" />
+                  ) : (
+                    <Eye className="w-4 h-4" />
+                  )}
+                </button>
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={isSubmitting}
+              className="w-full h-11 rounded-xl bg-primary text-on-primary label-lg flex items-center justify-center gap-2 hover:bg-primary-container disabled:opacity-60 transition-all duration-150 active:scale-[0.99] cursor-pointer mt-2"
+            >
+              {isSubmitting ? (
+                <>
+                  <span className="w-4 h-4 rounded-full border-2 border-on-primary/30 border-t-accent animate-spin" />
+                  <span>Signing In...</span>
+                </>
+              ) : (
+                <>
+                  <span>Sign In to Register</span>
+                  <ArrowRight className="w-4 h-4" />
+                </>
+              )}
+            </button>
+          </form>
         </div>
       </div>
-
-      <p className="mt-5 label-sm text-on-surface-variant">
-        Roast &amp; Till POS • 1 USD = 4,100 KHR
-      </p>
     </div>
   );
 }

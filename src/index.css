@@ -2,84 +2,63 @@
 
 :root {
   /* Fonts */
-  --font-family-heading: "Plus Jakarta Sans", sans-serif;
-  --font-family-sans: "Instrument Sans", sans-serif;
-  --font-family-mono: "Red Hat Mono", monospace;
+  --font-family-heading: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-family-sans: "Instrument Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-family-mono: "Red Hat Mono", ui-monospace, SFMono-Regular, monospace;
 
-  /* Brand Accents */
-  --accent: #E88D34;
-  --accent-soft: #FFEEE2;
+  /* Brand Accents - Caramel / Muted Orange */
+  --accent: #C86D2D;
+  --accent-hover: #B35E22;
+  --accent-soft: #FBF0E6;
 
-  /* Light Palette */
-  --primary: #231A16;
+  /* Primary - Deep Coffee Brown */
+  --primary: #2C1E18;
   --on-primary: #FFFFFF;
-  --primary-container: #392E2A;
-  --on-primary-container: #F1DFD8;
+  --primary-container: #3E2C24;
+  --on-primary-container: #EFE3DA;
 
-  --secondary: #8F4E00;
+  /* Secondary - Warm Beige & Roast */
+  --secondary: #7C441B;
   --on-secondary: #FFFFFF;
-  --secondary-container: #FFEEE2;
-  --on-secondary-container: #4C2700;
+  --secondary-container: #EDE4DB;
+  --on-secondary-container: #3D2618;
 
-  --tertiary: #424849;
+  /* Tertiary */
+  --tertiary: #5C534E;
   --on-tertiary: #FFFFFF;
 
-  --error: #BA1A1A;
+  /* Semantic Status */
+  --success: #1F7A4C;
+  --on-success: #FFFFFF;
+  --success-container: #E7F5ED;
+  --on-success-container: #145332;
+
+  --warning: #B45309;
+  --on-warning: #FFFFFF;
+  --warning-container: #FEF3C7;
+  --on-warning-container: #78350F;
+
+  --error: #B91C1C;
   --on-error: #FFFFFF;
-  --error-container: #FFDAD6;
-  --on-error-container: #93000A;
+  --error-container: #FEE2E2;
+  --on-error-container: #7F1D1D;
 
-  --background: #FAF9F7;
-  --on-background: #1A1C1B;
+  /* Surfaces - Soft Cream & Crisp White */
+  --background: #FAF7F2;
+  --on-background: #1F1916;
 
-  --surface: #FAF9F7;
+  --surface: #FAF7F2;
   --surface-container-lowest: #FFFFFF;
-  --surface-container-low: #F4F3F1;
-  --surface-container: #EFEEEC;
-  --surface-container-high: #E9E8E6;
-  --on-surface: #1A1C1B;
-  --surface-variant: #EEE0DA;
-  --on-surface-variant: #5E5E5D;
+  --surface-container-low: #F4EFE8;
+  --surface-container: #EDE6DD;
+  --surface-container-high: #E5DDD2;
+  --on-surface: #1F1916;
+  --surface-variant: #EDE4DB;
+  --on-surface-variant: #6B6059;
 
-  --outline: #807570;
-  --outline-variant: #E3E2E0;
-}
-
-.dark,
-[data-theme="dark"] {
-  /* Dark Palette */
-  --primary: #D4C3BC;
-  --on-primary: #392E2A;
-  --primary-container: #231A16;
-  --on-primary-container: #F1DFD8;
-
-  --secondary: #FFB77A;
-  --on-secondary: #4C2700;
-  --secondary-container: #6D3A00;
-  --on-secondary-container: #FFEEE2;
-
-  --tertiary: #C2C7C8;
-  --on-tertiary: #2B3132;
-
-  --error: #FFB4AB;
-  --on-error: #690005;
-  --error-container: #93000A;
-  --on-error-container: #FFDAD6;
-
-  --background: #121413;
-  --on-background: #E3E2E0;
-
-  --surface: #121413;
-  --surface-container-lowest: #0D0E0E;
-  --surface-container-low: #1A1C1B;
-  --surface-container: #1F201F;
-  --surface-container-high: #292A29;
-  --on-surface: #E3E2E0;
-  --surface-variant: #4E4541;
-  --on-surface-variant: #D1C4BE;
-
-  --outline: #9A8E8A;
-  --outline-variant: #4E4541;
+  /* Borders */
+  --outline: #9A8F87;
+  --outline-variant: #E6DDD3;
 }
 
 @theme inline {
@@ -88,8 +67,9 @@
   --font-sans: var(--font-family-sans);
   --font-mono: var(--font-family-mono);
 
-  /* Tailwind Color Utilities: bg-primary, text-on-surface, border-outline-variant, etc. */
+  /* Tailwind Color Utilities */
   --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
   --color-accent-soft: var(--accent-soft);
 
   --color-primary: var(--primary);
@@ -104,6 +84,16 @@
 
   --color-tertiary: var(--tertiary);
   --color-on-tertiary: var(--on-tertiary);
+
+  --color-success: var(--success);
+  --color-on-success: var(--on-success);
+  --color-success-container: var(--success-container);
+  --color-on-success-container: var(--on-success-container);
+
+  --color-warning: var(--warning);
+  --color-on-warning: var(--on-warning);
+  --color-warning-container: var(--warning-container);
+  --color-on-warning-container: var(--on-warning-container);
 
   --color-error: var(--error);
   --color-on-error: var(--on-error);
@@ -137,14 +127,14 @@
   }
 }
 
-/* Typography Scale */
+/* Typography Scale & Surface Helpers */
 @layer components {
   .headline-lg {
     font-family: var(--font-family-heading);
     font-size: 24px;
     font-weight: 700;
     line-height: 32px;
-    letter-spacing: -0.3px;
+    letter-spacing: -0.02em;
   }
 
   .headline-md {
@@ -152,7 +142,7 @@
     font-size: 18px;
     font-weight: 700;
     line-height: 24px;
-    letter-spacing: -0.2px;
+    letter-spacing: -0.015em;
   }
 
   .title-md {
@@ -160,7 +150,7 @@
     font-size: 15px;
     font-weight: 600;
     line-height: 22px;
-    letter-spacing: -0.1px;
+    letter-spacing: -0.01em;
   }
 
   .title-sm {
@@ -212,6 +202,32 @@
     line-height: 16px;
     font-variant-numeric: tabular-nums;
   }
+
+  .saas-card {
+    background-color: var(--surface-container-lowest);
+    border: 1px solid var(--outline-variant);
+    border-radius: 16px;
+    box-shadow: 0 1px 2px rgba(44, 30, 24, 0.04), 0 6px 20px -6px rgba(44, 30, 24, 0.06);
+  }
+}
+
+/* Subtle custom scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(154, 143, 135, 0.35);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(154, 143, 135, 0.55);
 }
 
 @media print {
@@ -235,6 +251,13 @@
     background: #ffffff !important;
     color: #000000 !important;
     box-shadow: none !important;
+    border: none !important;
+  }
+
+  #printable-receipt[data-paper-width="58mm"] {
+    width: 58mm;
+    padding: 6px;
+    font-size: 11px;
   }
 
   .no-print {

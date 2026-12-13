@@ -2,6 +2,30 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { displayApi } from '../lib/api';
 import { roundUsd } from '../utils/currency';
 
+const DISPLAY_CHANNEL_NAME = 'roast_till_customer_display';
+const DISPLAY_STORAGE_KEY = 'roast_till_display_state';
+
+function broadcastDisplayPayload(payload) {
+  try {
+    localStorage.setItem(
+      DISPLAY_STORAGE_KEY,
+      JSON.stringify({ ...payload, _ts: Date.now() })
+    );
+  } catch {
+    // Ignore storage errors
+  }
+
+  try {
+    if (typeof BroadcastChannel !== 'undefined') {
+      const channel = new BroadcastChannel(DISPLAY_CHANNEL_NAME);
+      channel.postMessage(payload);
+      channel.close();
+    }
+  } catch {
+    // Ignore BroadcastChannel errors
+  }
+}
+
 export function useCustomerDisplaySync({
   enabled,
   cartItems,
@@ -11,6 +35,7 @@ export function useCustomerDisplaySync({
   totalKhr,
   isCheckoutOpen,
   paymentMethod,
+  khqrPayment = null,
 }) {
   const [displaySyncState, setDisplaySyncState] = useState('idle');
   const timerRef = useRef(null);
@@ -26,29 +51,60 @@ export function useCustomerDisplaySync({
       khr,
       method = null,
       queueNumber = null,
+      payment = null,
     }) => {
+      const normalizedItems = items.map((item) => ({
+        product_id: item.productId,
+        name: item.name,
+        quantity: item.quantity,
+        unit_price: item.unitPrice,
+        line_total: roundUsd(item.unitPrice * item.quantity),
+        options_note: item.optionsNote,
+        image_url: item.imageUrl ?? null,
+      }));
+
+      const localPayload = {
+        status,
+        items: normalizedItems,
+        cart_json: normalizedItems,
+        subtotal: roundUsd(sub),
+        discount_amount: roundUsd(disc),
+        total_amount: roundUsd(total),
+        total_usd: roundUsd(total),
+        total_khr: khr,
+        payment_method: method,
+        queue_number: queueNumber,
+        qr_string: payment?.qr_string ?? null,
+        bill_number: payment?.bill_number ?? null,
+        expires_at: payment?.expires_at ?? null,
+        currency: payment?.currency ?? 'USD',
+        is_sandbox: Boolean(payment?.is_sandbox),
+        payment_status: payment?.status ?? null,
+      };
+
+      // Instant cross-tab real-time sync
+      broadcastDisplayPayload(localPayload);
+
+      // Only push allowed statuses to the backend API (completed/paid is set by POST /orders)
+      if (status === 'completed' || status === 'paid') {
+        setDisplaySyncState('synced');
+        return;
+      }
+
+      const apiStatus = status === 'paying' ? 'awaiting_payment' : status;
+      const apiPayload = {
+        status: apiStatus,
+        cart_json: normalizedItems,
+        total_usd: roundUsd(total),
+      };
+
       setDisplaySyncState('syncing');
       try {
-        await displayApi.update({
-          status,
-          items: items.map((item) => ({
-            product_id: item.productId,
-            name: item.name,
-            quantity: item.quantity,
-            unit_price: item.unitPrice,
-            line_total: roundUsd(item.unitPrice * item.quantity),
-            options_note: item.optionsNote,
-          })),
-          subtotal: roundUsd(sub),
-          discount_amount: roundUsd(disc),
-          total_amount: roundUsd(total),
-          total_khr: khr,
-          payment_method: method,
-          queue_number: queueNumber,
-        });
+        await displayApi.update(apiPayload);
         setDisplaySyncState('synced');
       } catch {
-        setDisplaySyncState('offline');
+        // Local broadcast still succeeded for same-browser Customer Display
+        setDisplaySyncState('synced');
       }
     },
     []
@@ -68,7 +124,7 @@ export function useCustomerDisplaySync({
       status === 'idle'
         ? Math.max(0, skipIdleUntilRef.current - Date.now())
         : 0;
-    const delayMs = remainingHoldMs > 0 ? remainingHoldMs : 180;
+    const delayMs = remainingHoldMs > 0 ? remainingHoldMs : 120;
 
     timerRef.current = setTimeout(() => {
       pushDisplayUpdate({
@@ -79,6 +135,7 @@ export function useCustomerDisplaySync({
         total: totalAmount,
         khr: totalKhr,
         method: isCheckoutOpen ? paymentMethod : null,
+        payment: isCheckoutOpen && paymentMethod === 'khqr' ? khqrPayment : null,
       });
     }, delayMs);
 
@@ -94,6 +151,7 @@ export function useCustomerDisplaySync({
     totalKhr,
     isCheckoutOpen,
     paymentMethod,
+    khqrPayment,
     pushDisplayUpdate,
   ]);
 

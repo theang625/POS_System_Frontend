@@ -137,6 +137,62 @@ export const productsApi = {
       method: 'DELETE',
     });
   },
+  deleteImage(id) {
+    return apiFetch(`/products/${id}/image`, {
+      method: 'DELETE',
+    });
+  },
+  uploadImage(id, file, onProgress) {
+    return new Promise((resolve, reject) => {
+      const formData = new FormData();
+      formData.append('image', file);
+
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', `${BASE_URL}/products/${id}/image`);
+      xhr.setRequestHeader('Accept', 'application/json');
+
+      const authToken = getStoredToken();
+      if (authToken) {
+        xhr.setRequestHeader('Authorization', `Bearer ${authToken}`);
+      }
+
+      if (xhr.upload && typeof onProgress === 'function') {
+        xhr.upload.onprogress = (event) => {
+          if (event.lengthComputable && event.total > 0) {
+            onProgress(Math.round((event.loaded / event.total) * 100));
+          }
+        };
+      }
+
+      xhr.onload = () => {
+        let data = null;
+        try {
+          data = xhr.responseText ? JSON.parse(xhr.responseText) : null;
+        } catch {
+          data = null;
+        }
+
+        if (xhr.status >= 200 && xhr.status < 300) {
+          resolve(data);
+        } else {
+          const err = new Error(
+            data?.message || `Upload failed with status ${xhr.status}`
+          );
+          err.status = xhr.status;
+          err.data = data;
+          reject(err);
+        }
+      };
+
+      xhr.onerror = () => {
+        const err = new Error('Network error while uploading image.');
+        err.status = 0;
+        reject(err);
+      };
+
+      xhr.send(formData);
+    });
+  },
 };
 
 export const ordersApi = {
@@ -169,14 +225,49 @@ export const ordersApi = {
   },
 };
 
+export const paymentsApi = {
+  config() {
+    return apiFetch('/payments/config');
+  },
+  createKhqr(payload) {
+    return apiFetch('/payments/khqr', {
+      method: 'POST',
+      body: payload,
+    });
+  },
+  show(id) {
+    return apiFetch(`/payments/${id}`);
+  },
+  check(id) {
+    return apiFetch(`/payments/${id}/check`, {
+      method: 'POST',
+    });
+  },
+  cancel(id) {
+    return apiFetch(`/payments/${id}/cancel`, {
+      method: 'POST',
+    });
+  },
+  sandboxConfirm(id) {
+    return apiFetch(`/payments/${id}/sandbox-confirm`, {
+      method: 'POST',
+    });
+  },
+};
+
 export const displayApi = {
   get() {
-    return apiFetch('/display', { method: 'GET', token: null });
+    return apiFetch('/customer-display', { method: 'GET', token: null });
   },
   update(payload) {
-    return apiFetch('/display', {
+    return apiFetch('/customer-display', {
       method: 'PUT',
       body: payload,
+    });
+  },
+  reset() {
+    return apiFetch('/customer-display/reset', {
+      method: 'POST',
     });
   },
 };

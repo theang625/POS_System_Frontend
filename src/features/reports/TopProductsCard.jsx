@@ -1,3 +1,4 @@
+import { Award } from 'lucide-react';
 import { formatKhr, formatUsd, usdToKhr } from '../../utils/currency';
 
 export function TopProductsCard({ topProducts, isLoading, dateLabel }) {
@@ -7,15 +8,16 @@ export function TopProductsCard({ topProducts, isLoading, dateLabel }) {
       : 1;
 
   return (
-    <section className="rounded-3xl bg-surface-container-lowest p-6 shadow-[0_8px_24px_-4px_rgba(35,26,22,0.06)] space-y-4">
+    <section className="saas-card p-5 space-y-4">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-accent-soft text-secondary label-sm mb-1.5">
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-accent-soft text-secondary label-sm mb-1">
+            <Award className="w-3 h-3" />
             Best Sellers
           </span>
-          <h2 className="headline-md text-on-surface">Top 5 Drinks</h2>
+          <h2 className="headline-md text-on-surface">Top-Selling Products</h2>
         </div>
-        <span className="mono-sm text-[11px] text-on-surface-variant bg-surface-container-low px-2.5 py-1 rounded-full">
+        <span className="mono-sm text-[11px] text-on-surface-variant bg-surface-container-low border border-outline-variant/60 px-2.5 py-1 rounded-lg">
           {dateLabel}
         </span>
       </div>
@@ -25,19 +27,19 @@ export function TopProductsCard({ topProducts, isLoading, dateLabel }) {
           {[1, 2, 3, 4, 5].map((n) => (
             <div
               key={n}
-              className="h-14 rounded-2xl bg-surface-container-low animate-pulse"
+              className="h-14 rounded-xl bg-surface-container-low animate-pulse"
             />
           ))}
         </div>
       ) : topProducts.length === 0 ? (
-        <div className="rounded-2xl bg-surface-container-low p-6 text-center space-y-1">
+        <div className="rounded-xl bg-surface-container-low border border-outline-variant/60 p-6 text-center space-y-1">
           <p className="title-sm text-on-surface">No completed sales yet</p>
           <p className="body-sm text-on-surface-variant">
             Completed orders for this period will rank here.
           </p>
         </div>
       ) : (
-        <div className="space-y-3">
+        <div className="space-y-2.5">
           {topProducts.map((item, idx) => {
             const rank = idx + 1;
             const sharePct = Math.max(
@@ -49,15 +51,15 @@ export function TopProductsCard({ topProducts, isLoading, dateLabel }) {
             return (
               <div
                 key={item.product_id}
-                className="rounded-2xl bg-surface-container-low p-3.5 space-y-2"
+                className="rounded-xl bg-surface-container-low/70 border border-outline-variant/50 p-3 space-y-2"
               >
                 <div className="flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-3 min-w-0">
+                  <div className="flex items-center gap-2.5 min-w-0">
                     <span
-                      className={`w-7 h-7 rounded-full mono-sm flex items-center justify-center shrink-0 ${
+                      className={`w-7 h-7 rounded-lg mono-sm flex items-center justify-center shrink-0 font-bold ${
                         rank === 1
-                          ? 'bg-accent text-on-primary font-bold'
-                          : 'bg-surface-container-lowest text-on-surface'
+                          ? 'bg-accent text-on-primary'
+                          : 'bg-surface-container-lowest border border-outline-variant text-on-surface'
                       }`}
                     >
                       {rank}
@@ -84,7 +86,7 @@ export function TopProductsCard({ topProducts, isLoading, dateLabel }) {
 
                 <div className="h-1.5 rounded-full bg-surface-container-lowest overflow-hidden">
                   <div
-                    className={`h-full rounded-full ${
+                    className={`h-full rounded-full transition-all duration-300 ${
                       rank === 1 ? 'bg-accent' : 'bg-primary'
                     }`}
                     style={{ width: `${sharePct}%` }}

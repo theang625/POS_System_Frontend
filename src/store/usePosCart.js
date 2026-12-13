@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
-import { buildOptionsNote } from '../components/pos/DrinkOptionModal';
+import { buildOptionsNote } from '../components/pos/drinkOptions';
 import { roundUsd, usdToKhr } from '../utils/currency';
 
 export const DISCOUNT_PRESETS = [

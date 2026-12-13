@@ -2,6 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { displayApi } from '../lib/api';
 import { roundUsd, usdToKhr } from '../utils/currency';
 
+const DISPLAY_CHANNEL_NAME = 'roast_till_customer_display';
+const DISPLAY_STORAGE_KEY = 'roast_till_display_state';
+
 const EMPTY_STATE = {
   status: 'idle',
   items: [],
@@ -11,6 +14,12 @@ const EMPTY_STATE = {
   totalKhr: 0,
   paymentMethod: null,
   queueNumber: null,
+  qrString: null,
+  billNumber: null,
+  expiresAt: null,
+  currency: 'USD',
+  isSandbox: false,
+  paymentStatus: null,
 };
 
 function normalizeStatus(rawStatus, itemsLength) {
@@ -20,6 +29,7 @@ function normalizeStatus(rawStatus, itemsLength) {
   }
   if (
     value === 'paying' ||
+    value === 'awaiting_payment' ||
     value === 'paying_khqr' ||
     value === 'khqr' ||
     value === 'checkout'
@@ -41,7 +51,11 @@ function normalizeDisplayPayload(raw) {
     return EMPTY_STATE;
   }
 
-  const rawItems = Array.isArray(data.items) ? data.items : [];
+  const rawItems = Array.isArray(data.items)
+    ? data.items
+    : Array.isArray(data.cart_json)
+      ? data.cart_json
+      : [];
   const items = rawItems.map((item, idx) => {
     const quantity = Number(item.quantity ?? 1);
     const unitPrice = roundUsd(item.unit_price ?? item.price ?? 0);
@@ -56,6 +70,7 @@ function normalizeDisplayPayload(raw) {
       unitPrice,
       lineTotal,
       optionsNote: item.options_note ?? '',
+      imageUrl: item.image_url ?? null,
     };
   });
 
@@ -68,7 +83,9 @@ function normalizeDisplayPayload(raw) {
   const totalAmount = roundUsd(
     data.total_amount !== undefined
       ? data.total_amount
-      : Math.max(0, subtotal - discountAmount)
+      : data.total_usd !== undefined
+        ? data.total_usd
+        : Math.max(0, subtotal - discountAmount)
   );
   const totalKhr =
     data.total_khr !== undefined && Number.isFinite(Number(data.total_khr))
@@ -89,18 +106,74 @@ function normalizeDisplayPayload(raw) {
     totalKhr,
     paymentMethod,
     queueNumber: data.queue_number ?? null,
+    qrString: data.qr_string ?? null,
+    billNumber: data.bill_number ?? null,
+    expiresAt: data.expires_at ?? null,
+    currency: data.currency ?? 'USD',
+    isSandbox: Boolean(data.is_sandbox),
+    paymentStatus: data.payment_status ?? null,
   };
 }
 
+function readStoredDisplayState() {
+  try {
+    const raw = localStorage.getItem(DISPLAY_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return normalizeDisplayPayload(parsed);
+  } catch {
+    return null;
+  }
+}
+
 export function useDisplayPolling(intervalMs = 1500) {
-  const [displayState, setDisplayState] = useState(EMPTY_STATE);
-  const [connectionState, setConnectionState] = useState('connecting'); // 'connecting' | 'live' | 'reconnecting'
+  const [displayState, setDisplayState] = useState(
+    () => readStoredDisplayState() || EMPTY_STATE
+  );
+  const [connectionState, setConnectionState] = useState(() =>
+    readStoredDisplayState() ? 'live' : 'connecting'
+  ); // 'connecting' | 'live' | 'reconnecting'
   const [lastUpdatedAt, setLastUpdatedAt] = useState(null);
   const inFlightRef = useRef(false);
+  const hasLocalSyncRef = useRef(Boolean(readStoredDisplayState()));
 
   useEffect(() => {
     let cancelled = false;
 
+    function applyLocalUpdate(rawPayload) {
+      if (cancelled || !rawPayload) return;
+      hasLocalSyncRef.current = true;
+      setDisplayState(normalizeDisplayPayload(rawPayload));
+      setConnectionState('live');
+      setLastUpdatedAt(new Date());
+    }
+
+    // Listen to instant BroadcastChannel messages from the POS tab
+    let channel = null;
+    try {
+      if (typeof BroadcastChannel !== 'undefined') {
+        channel = new BroadcastChannel(DISPLAY_CHANNEL_NAME);
+        channel.onmessage = (event) => {
+          applyLocalUpdate(event.data);
+        };
+      }
+    } catch {
+      // Ignore BroadcastChannel errors
+    }
+
+    // Listen to localStorage changes as fallback across tabs
+    function handleStorage(event) {
+      if (event.key === DISPLAY_STORAGE_KEY && event.newValue) {
+        try {
+          applyLocalUpdate(JSON.parse(event.newValue));
+        } catch {
+          // Ignore malformed JSON
+        }
+      }
+    }
+    window.addEventListener('storage', handleStorage);
+
+    // Also poll backend /display API
     async function poll() {
       if (inFlightRef.current || cancelled) return;
       inFlightRef.current = true;
@@ -113,7 +186,8 @@ export function useDisplayPolling(intervalMs = 1500) {
         }
       } catch {
         if (!cancelled) {
-          setConnectionState('reconnecting');
+          // If local cross-tab sync is active, stay live instead of showing error
+          setConnectionState(hasLocalSyncRef.current ? 'live' : 'reconnecting');
         }
       } finally {
         inFlightRef.current = false;
@@ -126,6 +200,8 @@ export function useDisplayPolling(intervalMs = 1500) {
     return () => {
       cancelled = true;
       clearInterval(timer);
+      window.removeEventListener('storage', handleStorage);
+      if (channel) channel.close();
     };
   }, [intervalMs]);
 

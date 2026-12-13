@@ -1,5 +1,21 @@
 import { useEffect, useState } from 'react';
+import {
+  Banknote,
+  Calendar,
+  ChevronLeft,
+  ChevronRight,
+  CreditCard,
+  DollarSign,
+  FileText,
+  QrCode,
+  RotateCcw,
+  Search,
+  ShoppingBag,
+  TrendingUp,
+} from 'lucide-react';
+import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { StaffShell } from '../../components/ui/StaffShell';
+import { useToast } from '../../components/ui/ToastContext';
 import { ordersApi, reportsApi } from '../../lib/api';
 import { formatKhr, formatUsd } from '../../utils/currency';
 import { ReceiptModal } from '../orders/ReceiptModal';
@@ -26,6 +42,7 @@ function formatOrderTime(isoString) {
 }
 
 export function AdminReportsPage() {
+  const { showToast } = useToast();
   const todayStr = getTodayDateString();
 
   // Period: 'today' | 'all' | 'custom'
@@ -54,7 +71,7 @@ export function AdminReportsPage() {
   // Modal & void state
   const [activeReceiptOrder, setActiveReceiptOrder] = useState(null);
   const [voidingOrderId, setVoidingOrderId] = useState(null);
-  const [confirmVoidId, setConfirmVoidId] = useState(null);
+  const [confirmVoidOrder, setConfirmVoidOrder] = useState(null);
   const [reloadTick, setReloadTick] = useState(0);
 
   const reportDateParam = isAllTime ? 'all' : selectedDate;
@@ -81,7 +98,7 @@ export function AdminReportsPage() {
       .catch((err) => {
         if (!cancelled) {
           setErrorMessage(
-            err?.message || 'Failed to load daily revenue and top drinks.'
+            err?.message || 'Failed to load daily revenue and top products.'
           );
         }
       })
@@ -171,16 +188,23 @@ export function AdminReportsPage() {
     setPage(1);
   }
 
-  async function handleVoidOrder(orderId) {
-    setVoidingOrderId(orderId);
+  async function handleConfirmVoid() {
+    if (!confirmVoidOrder) return;
+    setVoidingOrderId(confirmVoidOrder.id);
     setErrorMessage('');
     try {
-      await ordersApi.voidOrder(orderId);
-      setConfirmVoidId(null);
+      await ordersApi.voidOrder(confirmVoidOrder.id);
+      showToast({
+        title: `Order ${confirmVoidOrder.order_number} voided`,
+        description: 'Stock quantities restored and revenue updated.',
+        tone: 'info',
+      });
+      setConfirmVoidOrder(null);
       setIsReportsLoading(true);
       setIsOrdersLoading(true);
       setReloadTick((t) => t + 1);
     } catch (err) {
+      setConfirmVoidOrder(null);
       setErrorMessage(err?.message || 'Failed to void order.');
     } finally {
       setVoidingOrderId(null);
@@ -194,62 +218,60 @@ export function AdminReportsPage() {
   }
 
   const orders = ordersPage.data;
+  const cashRev = Number(summary?.cash_revenue_usd ?? 0);
+  const khqrRev = Number(summary?.khqr_revenue_usd ?? 0);
+  const totalMethodRev = cashRev + khqrRev;
+  const cashPct =
+    totalMethodRev > 0 ? Math.round((cashRev / totalMethodRev) * 100) : 0;
+  const khqrPct = totalMethodRev > 0 ? 100 - cashPct : 0;
 
   return (
     <StaffShell
-      title="Orders & Daily Reports"
-      subtitle="Admin-Only • Daily Revenue (USD/KHR), Receipts, Void Orders & Top 5 Drinks"
-    >
-      <div className="space-y-5">
-        {/* Date Period Header */}
-        <div className="rounded-3xl bg-surface-container-lowest p-5 sm:p-6 shadow-[0_8px_24px_-4px_rgba(35,26,22,0.06)] flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-          <div>
-            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-accent-soft text-secondary label-sm mb-1">
-              Sales &amp; Audit
-            </span>
-            <h1 className="headline-md text-on-surface">
-              Daily Summary ({dateLabel})
-            </h1>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={handleSelectToday}
-              className={`px-4 py-2 rounded-full label-md transition-colors cursor-pointer ${
-                !isAllTime && selectedDate === todayStr
-                  ? 'bg-primary text-on-primary'
-                  : 'bg-surface-container-low text-on-surface-variant hover:text-on-surface'
-              }`}
-            >
-              Today
-            </button>
-            <button
-              type="button"
-              onClick={handleSelectAllTime}
-              className={`px-4 py-2 rounded-full label-md transition-colors cursor-pointer ${
-                isAllTime
-                  ? 'bg-primary text-on-primary'
-                  : 'bg-surface-container-low text-on-surface-variant hover:text-on-surface'
-              }`}
-            >
-              All Time
-            </button>
+      title="Reports & Analytics"
+      subtitle="Revenue insights, payment breakdown, best-selling products, and order history"
+      headerActions={
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={handleSelectToday}
+            className={`h-8.5 px-3 rounded-lg label-sm font-medium transition-colors cursor-pointer ${
+              !isAllTime && selectedDate === todayStr
+                ? 'bg-primary text-on-primary'
+                : 'bg-surface-container-low text-on-surface-variant hover:text-on-surface'
+            }`}
+          >
+            Today
+          </button>
+          <button
+            type="button"
+            onClick={handleSelectAllTime}
+            className={`h-8.5 px-3 rounded-lg label-sm font-medium transition-colors cursor-pointer ${
+              isAllTime
+                ? 'bg-primary text-on-primary'
+                : 'bg-surface-container-low text-on-surface-variant hover:text-on-surface'
+            }`}
+          >
+            All Time
+          </button>
+          <div className="relative hidden sm:block">
+            <Calendar className="w-3.5 h-3.5 text-on-surface-variant absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="date"
               value={selectedDate}
               onChange={(e) => handleDateInputChange(e.target.value)}
               aria-label="Filter report by date"
-              className="h-10 px-3.5 rounded-full border border-outline-variant bg-surface-container-lowest text-on-surface mono-sm focus:outline-none focus:border-accent"
+              className="h-8.5 pl-8 pr-2.5 rounded-lg border border-outline-variant bg-surface-container-lowest text-on-surface mono-sm focus:outline-none focus:border-accent"
             />
           </div>
         </div>
-
+      }
+    >
+      <div className="space-y-5">
         {/* Error Alert */}
         {errorMessage && (
           <div
             role="alert"
-            className="rounded-2xl bg-error-container px-5 py-3.5 text-error body-sm font-medium"
+            className="rounded-xl bg-error-container border border-error/20 px-4 py-3 text-error body-sm font-medium"
           >
             {errorMessage}
           </div>
@@ -258,121 +280,139 @@ export function AdminReportsPage() {
         {/* Revenue KPI Grid */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           {/* Total Revenue */}
-          <div className="rounded-3xl bg-primary text-on-primary p-5 shadow-[0_8px_24px_-4px_rgba(35,26,22,0.08)] space-y-1.5">
-            <p className="label-sm text-on-primary-container">
-              Total Revenue (Completed)
-            </p>
-            {isReportsLoading ? (
-              <div className="h-7 w-28 rounded-full bg-white/15 animate-pulse" />
-            ) : (
-              <>
-                <p className="headline-lg mono-sm">
-                  {formatUsd(summary?.total_revenue_usd ?? 0)}
-                </p>
-                <p className="mono-sm text-accent">
-                  {formatKhr(summary?.total_revenue_khr ?? 0)}
-                </p>
-              </>
-            )}
+          <div className="rounded-2xl bg-primary text-on-primary p-5 shadow-[0_8px_24px_-6px_rgba(44,30,24,0.22)] flex items-start justify-between gap-3">
+            <div className="space-y-1">
+              <p className="label-sm text-on-primary-container/80">
+                Total Revenue ({dateLabel})
+              </p>
+              {isReportsLoading ? (
+                <div className="h-7 w-28 rounded-full bg-white/15 animate-pulse" />
+              ) : (
+                <>
+                  <p className="headline-lg mono-sm">
+                    {formatUsd(summary?.total_revenue_usd ?? 0)}
+                  </p>
+                  <p className="mono-sm text-accent">
+                    {formatKhr(summary?.total_revenue_khr ?? 0)}
+                  </p>
+                </>
+              )}
+            </div>
+            <div className="w-10 h-10 rounded-xl bg-white/10 text-accent flex items-center justify-center shrink-0">
+              <DollarSign className="w-5 h-5" />
+            </div>
           </div>
 
-          {/* Completed Orders & Avg */}
-          <div className="rounded-3xl bg-surface-container-lowest p-5 shadow-[0_8px_24px_-4px_rgba(35,26,22,0.06)] space-y-1.5">
-            <p className="label-sm text-on-surface-variant">Completed Orders</p>
-            {isReportsLoading ? (
-              <div className="h-7 w-24 rounded-full bg-surface-container-high animate-pulse" />
-            ) : (
-              <>
-                <p className="headline-lg mono-sm text-on-surface">
-                  {summary?.order_count ?? 0}
-                </p>
-                <p className="body-sm text-on-surface-variant">
-                  Avg ticket:{' '}
-                  <span className="mono-sm text-on-surface">
+          {/* Total Orders */}
+          <div className="saas-card p-5 flex items-start justify-between gap-3">
+            <div className="space-y-1">
+              <p className="label-sm text-on-surface-variant">Total Orders</p>
+              {isReportsLoading ? (
+                <div className="h-7 w-20 rounded-full bg-surface-container-high animate-pulse" />
+              ) : (
+                <>
+                  <p className="headline-lg mono-sm text-on-surface">
+                    {summary?.order_count ?? 0}
+                  </p>
+                  <p className="body-sm text-on-surface-variant">
+                    Completed transactions
+                  </p>
+                </>
+              )}
+            </div>
+            <div className="w-10 h-10 rounded-xl bg-success-container text-success flex items-center justify-center shrink-0">
+              <ShoppingBag className="w-5 h-5" />
+            </div>
+          </div>
+
+          {/* Average Order Value */}
+          <div className="saas-card p-5 flex items-start justify-between gap-3">
+            <div className="space-y-1">
+              <p className="label-sm text-on-surface-variant">
+                Average Order Value
+              </p>
+              {isReportsLoading ? (
+                <div className="h-7 w-24 rounded-full bg-surface-container-high animate-pulse" />
+              ) : (
+                <>
+                  <p className="headline-lg mono-sm text-on-surface">
                     {formatUsd(summary?.average_order_usd ?? 0)}
-                  </span>
-                </p>
-              </>
-            )}
-          </div>
-
-          {/* Cash vs KHQR */}
-          <div className="rounded-3xl bg-surface-container-lowest p-5 shadow-[0_8px_24px_-4px_rgba(35,26,22,0.06)] space-y-2">
-            <p className="label-sm text-on-surface-variant">Payment Breakdown</p>
-            {isReportsLoading ? (
-              <div className="h-12 rounded-2xl bg-surface-container-low animate-pulse" />
-            ) : (
-              <div className="space-y-1">
-                <div className="flex items-center justify-between body-sm">
-                  <span className="text-on-surface-variant">
-                    Cash ({summary?.cash_order_count ?? 0})
-                  </span>
-                  <span className="mono-sm text-on-surface font-semibold">
-                    {formatUsd(summary?.cash_revenue_usd ?? 0)}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between body-sm">
-                  <span className="text-on-surface-variant">
-                    KHQR ({summary?.khqr_order_count ?? 0})
-                  </span>
-                  <span className="mono-sm text-secondary font-semibold">
-                    {formatUsd(summary?.khqr_revenue_usd ?? 0)}
-                  </span>
-                </div>
-              </div>
-            )}
+                  </p>
+                  <p className="body-sm text-on-surface-variant">
+                    Per completed order
+                  </p>
+                </>
+              )}
+            </div>
+            <div className="w-10 h-10 rounded-xl bg-accent-soft text-accent flex items-center justify-center shrink-0">
+              <TrendingUp className="w-5 h-5" />
+            </div>
           </div>
 
           {/* Voided Orders */}
-          <div
-            className={`rounded-3xl p-5 shadow-[0_8px_24px_-4px_rgba(35,26,22,0.06)] space-y-1.5 ${
-              (summary?.voided_count ?? 0) > 0
-                ? 'bg-error-container text-error'
-                : 'bg-surface-container-lowest text-on-surface'
-            }`}
-          >
-            <p className="label-sm opacity-90">Voided Orders</p>
-            {isReportsLoading ? (
-              <div className="h-7 w-16 rounded-full bg-surface-container-high animate-pulse" />
-            ) : (
-              <>
-                <p className="headline-lg mono-sm">
-                  {summary?.voided_count ?? 0}
-                </p>
-                <p className="body-sm opacity-85">
-                  Excluded from revenue totals
-                </p>
-              </>
-            )}
+          <div className="saas-card p-5 flex items-start justify-between gap-3">
+            <div className="space-y-1">
+              <p className="label-sm text-on-surface-variant">Voided Orders</p>
+              {isReportsLoading ? (
+                <div className="h-7 w-16 rounded-full bg-surface-container-high animate-pulse" />
+              ) : (
+                <>
+                  <p
+                    className={`headline-lg mono-sm ${
+                      (summary?.voided_count ?? 0) > 0
+                        ? 'text-error'
+                        : 'text-on-surface'
+                    }`}
+                  >
+                    {summary?.voided_count ?? 0}
+                  </p>
+                  <p className="body-sm text-on-surface-variant">
+                    Excluded from revenue
+                  </p>
+                </>
+              )}
+            </div>
+            <div
+              className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                (summary?.voided_count ?? 0) > 0
+                  ? 'bg-error-container text-error'
+                  : 'bg-surface-container-low text-on-surface-variant'
+              }`}
+            >
+              <RotateCcw className="w-5 h-5" />
+            </div>
           </div>
         </div>
 
-        {/* Main Split: Order History + Top 5 Drinks */}
+        {/* Main Split: Order History + Analytics Sidebar */}
         <div className="grid grid-cols-1 lg:grid-cols-[1fr_360px] gap-5 items-start">
           {/* Left: Order History */}
-          <section className="rounded-3xl bg-surface-container-lowest p-5 sm:p-6 shadow-[0_8px_24px_-4px_rgba(35,26,22,0.06)] space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
+          <section className="saas-card p-5 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <h2 className="headline-md text-on-surface">Order History</h2>
                 <p className="body-sm text-on-surface-variant">
                   {ordersPage.total}{' '}
-                  {ordersPage.total === 1 ? 'order' : 'orders'} found
+                  {ordersPage.total === 1 ? 'order' : 'orders'} in {dateLabel}
                 </p>
               </div>
 
               {/* Filters */}
               <div className="flex flex-wrap items-center gap-2">
-                <input
-                  type="search"
-                  value={searchQuery}
-                  onChange={(e) => {
-                    setIsOrdersLoading(true);
-                    setSearchQuery(e.target.value);
-                    setPage(1);
-                  }}
-                  placeholder="Order # or Queue..."
-                  className="h-10 w-44 px-3.5 rounded-2xl bg-surface-container-lowest border border-outline-variant text-on-surface body-sm focus:outline-none focus:border-accent"
-                />
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-on-surface-variant absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="search"
+                    value={searchQuery}
+                    onChange={(e) => {
+                      setIsOrdersLoading(true);
+                      setSearchQuery(e.target.value);
+                      setPage(1);
+                    }}
+                    placeholder="Order # or Queue..."
+                    className="h-9 w-44 pl-8 pr-3 rounded-xl bg-surface-container-lowest border border-outline-variant text-on-surface body-sm focus:outline-none focus:border-accent"
+                  />
+                </div>
 
                 <select
                   value={statusFilter}
@@ -382,7 +422,7 @@ export function AdminReportsPage() {
                     setPage(1);
                   }}
                   aria-label="Filter by order status"
-                  className="h-10 px-3 rounded-2xl bg-surface-container-lowest border border-outline-variant text-on-surface body-sm focus:outline-none focus:border-accent"
+                  className="h-9 px-3 rounded-xl bg-surface-container-lowest border border-outline-variant text-on-surface body-sm focus:outline-none focus:border-accent"
                 >
                   <option value="">All Status</option>
                   <option value="completed">Completed</option>
@@ -397,7 +437,7 @@ export function AdminReportsPage() {
                     setPage(1);
                   }}
                   aria-label="Filter by payment method"
-                  className="h-10 px-3 rounded-2xl bg-surface-container-lowest border border-outline-variant text-on-surface body-sm focus:outline-none focus:border-accent"
+                  className="h-9 px-3 rounded-xl bg-surface-container-lowest border border-outline-variant text-on-surface body-sm focus:outline-none focus:border-accent"
                 >
                   <option value="">All Payments</option>
                   <option value="cash">Cash</option>
@@ -406,74 +446,104 @@ export function AdminReportsPage() {
               </div>
             </div>
 
-            {/* Order List */}
+            {/* Order Table / List */}
             {isOrdersLoading ? (
-              <div className="space-y-3">
+              <div className="space-y-2.5">
                 {[1, 2, 3, 4, 5].map((n) => (
                   <div
                     key={n}
-                    className="h-20 rounded-2xl bg-surface-container-low animate-pulse"
+                    className="h-14 rounded-xl bg-surface-container-low animate-pulse"
                   />
                 ))}
               </div>
             ) : orders.length === 0 ? (
-              <div className="rounded-2xl bg-surface-container-low p-10 text-center space-y-2">
+              <div className="rounded-xl bg-surface-container-low border border-outline-variant/60 p-10 text-center space-y-2">
                 <p className="title-md text-on-surface">No orders found</p>
                 <p className="body-sm text-on-surface-variant">
                   Try adjusting your date, status, or search filter.
                 </p>
               </div>
             ) : (
-              <div className="space-y-3">
-                {orders.map((order) => {
-                  const isVoided = order.status === 'voided';
-                  const isVoiding = voidingOrderId === order.id;
-                  const isConfirming = confirmVoidId === order.id;
+              <div className="overflow-x-auto rounded-xl border border-outline-variant/70">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="bg-surface-container-low/70 border-b border-outline-variant">
+                      <th className="py-2.5 px-3.5 label-sm uppercase tracking-wider text-on-surface-variant font-semibold">
+                        Order
+                      </th>
+                      <th className="py-2.5 px-3.5 label-sm uppercase tracking-wider text-on-surface-variant font-semibold">
+                        Time &amp; Staff
+                      </th>
+                      <th className="py-2.5 px-3.5 label-sm uppercase tracking-wider text-on-surface-variant font-semibold">
+                        Payment
+                      </th>
+                      <th className="py-2.5 px-3.5 label-sm uppercase tracking-wider text-on-surface-variant font-semibold">
+                        Status
+                      </th>
+                      <th className="py-2.5 px-3.5 label-sm uppercase tracking-wider text-on-surface-variant font-semibold text-right">
+                        Total
+                      </th>
+                      <th className="py-2.5 px-3.5 label-sm uppercase tracking-wider text-on-surface-variant font-semibold text-right">
+                        Actions
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-outline-variant/60">
+                    {orders.map((order) => {
+                      const isVoided = order.status === 'voided';
+                      const isVoiding = voidingOrderId === order.id;
 
-                  return (
-                    <div
-                      key={order.id}
-                      className={`rounded-2xl p-4 space-y-3 transition-colors ${
-                        isVoided
-                          ? 'bg-error-container/40'
-                          : 'bg-surface-container-low'
-                      }`}
-                    >
-                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                        <div className="space-y-1 min-w-0">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="title-sm mono-sm text-on-surface">
+                      return (
+                        <tr
+                          key={order.id}
+                          className={`transition-colors hover:bg-surface-container-low/40 ${
+                            isVoided ? 'bg-error-container/25' : ''
+                          }`}
+                        >
+                          <td className="py-3 px-3.5">
+                            <p className="title-sm mono-sm text-on-surface">
                               {order.order_number}
-                            </span>
-                            <span className="px-2 py-0.5 rounded-full bg-surface-container-lowest mono-sm text-[11px] text-on-surface-variant">
+                            </p>
+                            <p className="mono-sm text-[11px] text-on-surface-variant">
                               Queue #{String(order.queue_number).padStart(3, '0')}
+                            </p>
+                          </td>
+
+                          <td className="py-3 px-3.5">
+                            <p className="body-sm text-on-surface">
+                              {formatOrderTime(order.created_at)}
+                            </p>
+                            <p className="label-sm text-on-surface-variant">
+                              {order.user?.name ?? 'Staff'}
+                            </p>
+                          </td>
+
+                          <td className="py-3 px-3.5">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-surface-container-low border border-outline-variant/60 label-sm uppercase font-medium text-on-surface">
+                              {order.payment_method === 'khqr' ? (
+                                <QrCode className="w-3 h-3 text-secondary" />
+                              ) : (
+                                <Banknote className="w-3 h-3 text-success" />
+                              )}
+                              {order.payment_method}
                             </span>
+                          </td>
+
+                          <td className="py-3 px-3.5">
                             <span
-                              className={`px-2.5 py-0.5 rounded-full label-sm uppercase ${
+                              className={`inline-flex items-center px-2 py-0.5 rounded-md label-sm uppercase font-semibold ${
                                 isVoided
                                   ? 'bg-error-container text-error'
-                                  : 'bg-accent-soft text-secondary'
+                                  : 'bg-success-container text-success'
                               }`}
                             >
                               {order.status}
                             </span>
-                            <span className="px-2 py-0.5 rounded-full bg-primary text-on-primary label-sm uppercase">
-                              {order.payment_method}
-                            </span>
-                          </div>
+                          </td>
 
-                          <p className="body-sm text-on-surface-variant">
-                            {formatOrderTime(order.created_at)} • Cashier:{' '}
-                            <span className="text-on-surface font-medium">
-                              {order.user?.name ?? 'Staff'}
-                            </span>
-                          </p>
-                        </div>
-
-                        <div className="flex items-center justify-between sm:justify-end gap-4 shrink-0">
-                          <div className="text-left sm:text-right">
+                          <td className="py-3 px-3.5 text-right">
                             <p
-                              className={`title-md mono-sm ${
+                              className={`mono-sm font-semibold ${
                                 isVoided
                                   ? 'line-through text-on-surface-variant'
                                   : 'text-on-surface'
@@ -484,63 +554,36 @@ export function AdminReportsPage() {
                             <p className="mono-sm text-[11px] text-on-surface-variant">
                               {formatKhr(order.total_khr)}
                             </p>
-                          </div>
+                          </td>
 
-                          <div className="flex items-center gap-2">
-                            <button
-                              type="button"
-                              onClick={() => setActiveReceiptOrder(order)}
-                              className="px-3.5 py-2 rounded-full bg-primary text-on-primary label-sm hover:bg-primary-container cursor-pointer"
-                            >
-                              Receipt
-                            </button>
-
-                            {!isVoided && (
+                          <td className="py-3 px-3.5 text-right">
+                            <div className="inline-flex items-center gap-1.5">
                               <button
                                 type="button"
-                                disabled={isVoiding}
-                                onClick={() =>
-                                  setConfirmVoidId(
-                                    isConfirming ? null : order.id
-                                  )
-                                }
-                                className="px-3.5 py-2 rounded-full bg-error-container text-error label-sm hover:opacity-90 disabled:opacity-50 cursor-pointer"
+                                onClick={() => setActiveReceiptOrder(order)}
+                                className="h-8 px-2.5 rounded-lg border border-outline-variant bg-surface-container-lowest text-on-surface label-sm font-medium hover:bg-surface-container-low inline-flex items-center gap-1 cursor-pointer"
                               >
-                                Void
+                                <FileText className="w-3.5 h-3.5" />
+                                <span>Receipt</span>
                               </button>
-                            )}
-                          </div>
-                        </div>
-                      </div>
 
-                      {isConfirming && !isVoided && (
-                        <div className="rounded-xl bg-error-container px-4 py-2.5 text-error flex flex-wrap items-center justify-between gap-2">
-                          <span className="body-sm font-medium">
-                            Void {order.order_number} and restore stock?
-                          </span>
-                          <div className="flex items-center gap-2">
-                            <button
-                              type="button"
-                              onClick={() => setConfirmVoidId(null)}
-                              disabled={isVoiding}
-                              className="px-3 py-1 rounded-full bg-surface-container-lowest text-on-surface label-sm cursor-pointer"
-                            >
-                              Cancel
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleVoidOrder(order.id)}
-                              disabled={isVoiding}
-                              className="px-3.5 py-1 rounded-full bg-error text-on-error label-sm cursor-pointer disabled:opacity-60"
-                            >
-                              {isVoiding ? 'Voiding...' : 'Confirm Void'}
-                            </button>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
+                              {!isVoided && (
+                                <button
+                                  type="button"
+                                  disabled={isVoiding}
+                                  onClick={() => setConfirmVoidOrder(order)}
+                                  className="h-8 px-2.5 rounded-lg bg-error-container/80 text-error label-sm font-medium hover:bg-error-container disabled:opacity-50 cursor-pointer"
+                                >
+                                  Void
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
               </div>
             )}
 
@@ -554,9 +597,10 @@ export function AdminReportsPage() {
                     setIsOrdersLoading(true);
                     setPage((p) => Math.max(1, p - 1));
                   }}
-                  className="px-4 py-2 rounded-full border border-outline-variant text-on-surface label-sm disabled:opacity-40 cursor-pointer"
+                  className="h-9 px-3.5 rounded-xl border border-outline-variant text-on-surface label-sm font-medium disabled:opacity-40 inline-flex items-center gap-1 hover:bg-surface-container-low cursor-pointer"
                 >
-                  ← Previous
+                  <ChevronLeft className="w-4 h-4" />
+                  <span>Previous</span>
                 </button>
                 <span className="mono-sm text-on-surface-variant">
                   Page {ordersPage.current_page} of {ordersPage.last_page}
@@ -568,20 +612,99 @@ export function AdminReportsPage() {
                     setIsOrdersLoading(true);
                     setPage((p) => p + 1);
                   }}
-                  className="px-4 py-2 rounded-full border border-outline-variant text-on-surface label-sm disabled:opacity-40 cursor-pointer"
+                  className="h-9 px-3.5 rounded-xl border border-outline-variant text-on-surface label-sm font-medium disabled:opacity-40 inline-flex items-center gap-1 hover:bg-surface-container-low cursor-pointer"
                 >
-                  Next →
+                  <span>Next</span>
+                  <ChevronRight className="w-4 h-4" />
                 </button>
               </div>
             )}
           </section>
 
-          {/* Right: Top 5 Drinks */}
-          <TopProductsCard
-            topProducts={topProducts}
-            isLoading={isReportsLoading}
-            dateLabel={dateLabel}
-          />
+          {/* Right: Payment Methods Chart + Top Products */}
+          <div className="space-y-5">
+            {/* Payment Methods Breakdown */}
+            <section className="saas-card p-5 space-y-4">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-accent-soft text-secondary label-sm mb-1">
+                    <CreditCard className="w-3 h-3" />
+                    Tender Mix
+                  </span>
+                  <h2 className="headline-md text-on-surface">Payment Methods</h2>
+                </div>
+                <span className="mono-sm text-[11px] text-on-surface-variant bg-surface-container-low border border-outline-variant/60 px-2.5 py-1 rounded-lg">
+                  {dateLabel}
+                </span>
+              </div>
+
+              {isReportsLoading ? (
+                <div className="h-24 rounded-xl bg-surface-container-low animate-pulse" />
+              ) : (
+                <div className="space-y-3.5">
+                  {/* Stacked Progress Bar */}
+                  <div className="h-3 rounded-full bg-surface-container-low overflow-hidden flex">
+                    {totalMethodRev > 0 ? (
+                      <>
+                        <div
+                          className="bg-primary h-full transition-all duration-300"
+                          style={{ width: `${cashPct}%` }}
+                          title={`Cash: ${cashPct}%`}
+                        />
+                        <div
+                          className="bg-accent h-full transition-all duration-300"
+                          style={{ width: `${khqrPct}%` }}
+                          title={`KHQR: ${khqrPct}%`}
+                        />
+                      </>
+                    ) : (
+                      <div className="w-full h-full bg-surface-container" />
+                    )}
+                  </div>
+
+                  {/* Breakdown Rows */}
+                  <div className="space-y-2">
+                    <div className="rounded-xl bg-surface-container-low/70 border border-outline-variant/50 p-3 flex items-center justify-between">
+                      <div className="flex items-center gap-2.5">
+                        <span className="w-2.5 h-2.5 rounded-full bg-primary shrink-0" />
+                        <div>
+                          <p className="title-sm text-on-surface">Cash</p>
+                          <p className="label-sm text-on-surface-variant">
+                            {summary?.cash_order_count ?? 0} orders ({cashPct}%)
+                          </p>
+                        </div>
+                      </div>
+                      <span className="mono-sm font-semibold text-on-surface">
+                        {formatUsd(cashRev)}
+                      </span>
+                    </div>
+
+                    <div className="rounded-xl bg-surface-container-low/70 border border-outline-variant/50 p-3 flex items-center justify-between">
+                      <div className="flex items-center gap-2.5">
+                        <span className="w-2.5 h-2.5 rounded-full bg-accent shrink-0" />
+                        <div>
+                          <p className="title-sm text-on-surface">KHQR</p>
+                          <p className="label-sm text-on-surface-variant">
+                            {summary?.khqr_order_count ?? 0} orders ({khqrPct}%)
+                          </p>
+                        </div>
+                      </div>
+                      <span className="mono-sm font-semibold text-secondary">
+                        {formatUsd(khqrRev)}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </section>
+
+            {/* Top 5 Drinks */}
+            <TopProductsCard
+              topProducts={topProducts}
+              isLoading={isReportsLoading}
+              dateLabel={dateLabel}
+            />
+          </div>
         </div>
       </div>
 
@@ -594,6 +717,17 @@ export function AdminReportsPage() {
           onOrderVoided={handleOrderVoidedFromModal}
         />
       )}
+
+      {/* Confirm Void Order */}
+      <ConfirmDialog
+        open={Boolean(confirmVoidOrder)}
+        title="Void Order"
+        description={`Void ${confirmVoidOrder?.order_number}? This will exclude it from revenue totals and restore item stock quantities.`}
+        confirmLabel="Confirm Void"
+        isBusy={Boolean(voidingOrderId)}
+        onCancel={() => setConfirmVoidOrder(null)}
+        onConfirm={handleConfirmVoid}
+      />
     </StaffShell>
   );
 }

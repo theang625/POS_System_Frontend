@@ -1,10 +1,3 @@
-function getCategoryShortLabel(name) {
-  if (!name) return 'All';
-  const trimmed = name.trim();
-  if (trimmed.length <= 6) return trimmed;
-  return trimmed.slice(0, 5);
-}
-
 export function CategoryRail({
   categories,
   products,
@@ -12,22 +5,27 @@ export function CategoryRail({
   onSelectCategory,
 }) {
   return (
-    <aside
+    <div
       aria-label="Drink categories"
-      className="rounded-3xl bg-primary text-on-primary p-2.5 flex lg:flex-col items-center gap-2.5 overflow-x-auto lg:sticky lg:top-20 lg:min-h-[calc(100vh-112px)]"
+      className="flex items-center gap-2 overflow-x-auto pb-1"
     >
       <button
         type="button"
         onClick={() => onSelectCategory('all')}
-        title={`All Drinks (${products.length})`}
-        className={`w-13 h-13 rounded-2xl flex flex-col items-center justify-center shrink-0 transition-all duration-100 ease-out cursor-pointer ${
+        className={`h-9 px-3.5 rounded-xl inline-flex items-center gap-2 shrink-0 label-md font-medium transition-all duration-150 cursor-pointer border ${
           selectedCategoryId === 'all'
-            ? 'bg-accent text-on-primary shadow-sm font-semibold'
-            : 'bg-white/10 text-on-primary-container hover:bg-white/15'
+            ? 'bg-primary text-on-primary border-primary shadow-xs'
+            : 'bg-surface-container-lowest text-on-surface-variant border-outline-variant hover:text-on-surface hover:bg-surface-container-low'
         }`}
       >
-        <span className="label-sm leading-tight">All</span>
-        <span className="mono-sm text-[10px] opacity-85">
+        <span>All Drinks</span>
+        <span
+          className={`px-1.5 py-0.5 rounded-md mono-sm text-[11px] ${
+            selectedCategoryId === 'all'
+              ? 'bg-white/15 text-on-primary'
+              : 'bg-surface-container-low text-on-surface-variant'
+          }`}
+        >
           {products.length}
         </span>
       </button>
@@ -43,20 +41,25 @@ export function CategoryRail({
             key={cat.id}
             type="button"
             onClick={() => onSelectCategory(cat.id)}
-            title={`${cat.name} (${count})`}
-            className={`w-13 h-13 rounded-2xl flex flex-col items-center justify-center px-1 shrink-0 transition-all duration-100 ease-out cursor-pointer ${
+            className={`h-9 px-3.5 rounded-xl inline-flex items-center gap-2 shrink-0 label-md font-medium transition-all duration-150 cursor-pointer border ${
               active
-                ? 'bg-accent text-on-primary shadow-sm font-semibold'
-                : 'bg-white/10 text-on-primary-container hover:bg-white/15'
+                ? 'bg-primary text-on-primary border-primary shadow-xs'
+                : 'bg-surface-container-lowest text-on-surface-variant border-outline-variant hover:text-on-surface hover:bg-surface-container-low'
             }`}
           >
-            <span className="label-sm leading-tight truncate max-w-full">
-              {getCategoryShortLabel(cat.name)}
+            <span>{cat.name}</span>
+            <span
+              className={`px-1.5 py-0.5 rounded-md mono-sm text-[11px] ${
+                active
+                  ? 'bg-white/15 text-on-primary'
+                  : 'bg-surface-container-low text-on-surface-variant'
+              }`}
+            >
+              {count}
             </span>
-            <span className="mono-sm text-[10px] opacity-85">{count}</span>
           </button>
         );
       })}
-    </aside>
+    </div>
   );
 }

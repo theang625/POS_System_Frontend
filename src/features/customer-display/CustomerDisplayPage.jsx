@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Coffee, Maximize2, Minimize2 } from 'lucide-react';
 import { useDisplayPolling } from '../../hooks/useDisplayPolling';
 import { DisplayCartView } from './DisplayCartView';
 import { DisplayIdleView } from './DisplayIdleView';
@@ -46,27 +46,15 @@ export function CustomerDisplayPage() {
   return (
     <div className="min-h-screen bg-background flex flex-col">
       {/* Minimal Counter Header */}
-      <header className="bg-surface-container-lowest/95 backdrop-blur-sm shadow-[0_8px_24px_-4px_rgba(35,26,22,0.05)]">
+      <header className="bg-surface-container-lowest/95 backdrop-blur-sm border-b border-outline-variant">
         <div className="max-w-[1440px] mx-auto px-5 sm:px-8 h-16 flex items-center justify-between gap-4">
           {/* Brand */}
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-2xl bg-primary text-on-primary flex items-center justify-center shrink-0">
-              <svg
-                className="w-5 h-5"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M17 8h1a4 4 0 1 1 0 8h-1" />
-                <path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z" />
-              </svg>
+            <div className="w-10 h-10 rounded-xl bg-primary text-on-primary flex items-center justify-center shrink-0">
+              <Coffee className="w-5 h-5" />
             </div>
             <div className="min-w-0">
-              <p className="title-md text-on-surface truncate">
+              <p className="title-md text-on-surface truncate leading-tight">
                 Roast &amp; Till
               </p>
               <p className="label-sm text-on-surface-variant truncate">
@@ -78,19 +66,19 @@ export function CustomerDisplayPage() {
           {/* Right: Polling Indicator, Clock & Fullscreen */}
           <div className="flex items-center gap-2.5 sm:gap-3">
             <span
-              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full label-sm ${
+              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full label-sm font-medium ${
                 connectionState === 'live'
-                  ? 'bg-accent-soft text-secondary'
+                  ? 'bg-success-container text-success'
                   : connectionState === 'reconnecting'
                     ? 'bg-error-container text-error'
                     : 'bg-surface-container-low text-on-surface-variant'
               }`}
-              title="Polling GET /display every 1.5 seconds"
+              title="Live synchronization with cashier register"
             >
               <span
                 className={`w-2 h-2 rounded-full ${
                   connectionState === 'live'
-                    ? 'bg-accent animate-pulse'
+                    ? 'bg-success animate-pulse'
                     : connectionState === 'reconnecting'
                       ? 'bg-error'
                       : 'bg-outline'
@@ -103,16 +91,26 @@ export function CustomerDisplayPage() {
                   : 'Connecting...'}
             </span>
 
-            <span className="hidden sm:inline-flex px-3 py-1 rounded-full bg-surface-container-low mono-sm text-on-surface">
+            <span className="hidden sm:inline-flex px-3 py-1 rounded-lg bg-surface-container-low border border-outline-variant/60 mono-sm text-on-surface">
               {formatClock(now)}
             </span>
 
             <button
               type="button"
               onClick={handleToggleFullscreen}
-              className="hidden sm:inline-flex px-3.5 py-1.5 rounded-full border border-outline-variant text-on-surface-variant hover:text-on-surface hover:bg-surface-container-low label-sm transition-colors cursor-pointer"
+              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-outline-variant text-on-surface-variant hover:text-on-surface hover:bg-surface-container-low label-sm transition-colors cursor-pointer"
             >
-              {isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}
+              {isFullscreen ? (
+                <>
+                  <Minimize2 className="w-3.5 h-3.5" />
+                  <span>Exit Fullscreen</span>
+                </>
+              ) : (
+                <>
+                  <Maximize2 className="w-3.5 h-3.5" />
+                  <span>Fullscreen</span>
+                </>
+              )}
             </button>
           </div>
         </div>
