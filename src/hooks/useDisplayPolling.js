@@ -136,6 +136,7 @@ export function useDisplayPolling(intervalMs = 1500) {
   const [lastUpdatedAt, setLastUpdatedAt] = useState(null);
   const inFlightRef = useRef(false);
   const hasLocalSyncRef = useRef(Boolean(readStoredDisplayState()));
+  const lastLocalUpdateAtRef = useRef(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -143,6 +144,7 @@ export function useDisplayPolling(intervalMs = 1500) {
     function applyLocalUpdate(rawPayload) {
       if (cancelled || !rawPayload) return;
       hasLocalSyncRef.current = true;
+      lastLocalUpdateAtRef.current = Date.now();
       setDisplayState(normalizeDisplayPayload(rawPayload));
       setConnectionState('live');
       setLastUpdatedAt(new Date());
@@ -180,6 +182,10 @@ export function useDisplayPolling(intervalMs = 1500) {
       try {
         const response = await displayApi.get();
         if (!cancelled) {
+          // Skip overwriting with a slightly stale poll right after an instant local broadcast
+          if (Date.now() - lastLocalUpdateAtRef.current < 1000) {
+            return;
+          }
           setDisplayState(normalizeDisplayPayload(response));
           setConnectionState('live');
           setLastUpdatedAt(new Date());

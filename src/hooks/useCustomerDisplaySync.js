@@ -96,6 +96,13 @@ export function useCustomerDisplaySync({
         status: apiStatus,
         cart_json: normalizedItems,
         total_usd: roundUsd(total),
+        payment_method: method,
+        qr_string: payment?.qr_string ?? null,
+        bill_number: payment?.bill_number ?? null,
+        expires_at: payment?.expires_at ?? null,
+        currency: payment?.currency ?? 'USD',
+        is_sandbox: Boolean(payment?.is_sandbox),
+        payment_status: payment?.status ?? null,
       };
 
       setDisplaySyncState('syncing');
